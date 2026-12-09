@@ -8,7 +8,7 @@ Variant 21 uchun ASP.NET Core 10 minimal Web API demo loyihasi.
 - `lab-1` - Laborant
 - `head-1` - Kafedra mudiri
 
-Demo autentifikatsiya uchun barcha himoyalangan so‘rovlarga `X-User-Id` sarlavhasini qo‘shing.
+Barcha himoyalangan so‘rovlar login orqali berilgan server sessiya cookie’sini talab qiladi. `X-User-Id` sarlavhasi autentifikatsiya uchun ishlatilmaydi.
 
 ## Kirish va ro‘yxatdan o‘tish
 
@@ -24,6 +24,10 @@ Parollar bcrypt algoritmi bilan saqlanadi (bcrypt work factor: 12). API:
 
 - `POST /api/auth/register`
 - `POST /api/auth/login`
+
+## ABAC: xavfsizlik instruktaji
+
+Talaba jihozni faqat xavfsizlik instruktajidan o‘tgan va sertifikati faol, berilgan hamda muddati tugamagan bo‘lsa band qila oladi. Bu shart bandlov yaratishda ham, laborant jihozni talaba qo‘liga berishidan oldin ham serverda tekshiriladi. Talabaning instruktaji tugallanmagan bo‘lsa, API `403` va sababini qaytaradi.
 
 ## Google OAuth 2.0
 

@@ -27,7 +27,15 @@ public sealed class AbacPolicyService
                 return (false, "Sertifikat mavjud emas. Avval xavfsizlik instruktaji o‘tkazilishi kerak.");
             }
 
-            if (!certificate.IsValidAt(now))
+            if (!certificate.SafetyInstructionCompleted)
+            {
+                return (false, "Jihozni band qilishdan oldin xavfsizlik instruktajidan o‘tish kerak.");
+            }
+
+            if (!certificate.IsActive
+                || !certificate.IssuedAt.HasValue
+                || !certificate.ExpiresAt.HasValue
+                || certificate.ExpiresAt.Value <= now)
             {
                 certificate.IsActive = false;
                 return (false, "Xavfsizlik instruktaji sertifikati muddati tugagan yoki faol emas.");
