@@ -15,7 +15,7 @@ public sealed class AbacPolicyService
     {
         var now = DateTimeOffset.UtcNow;
 
-        return _store.Read(() =>
+        return _store.WriteAuth(() =>
         {
             if (!_store.Users.TryGetValue(studentId, out var user) || user.Role != UserRole.Student)
             {
@@ -38,6 +38,10 @@ public sealed class AbacPolicyService
                 || certificate.ExpiresAt.Value <= now)
             {
                 certificate.IsActive = false;
+                if (certificate.ExpiresAt.HasValue && certificate.ExpiresAt.Value <= now)
+                {
+                    CancelFutureBookings(studentId, now);
+                }
                 return (false, "Xavfsizlik instruktaji sertifikati muddati tugagan yoki faol emas.");
             }
 
@@ -53,20 +57,24 @@ public sealed class AbacPolicyService
         {
             foreach (var certificate in _store.Certificates.Values)
             {
-                if (certificate.IsActive && !certificate.IsValidAt(now))
+                if (certificate.ExpiresAt.HasValue && certificate.ExpiresAt.Value <= now)
                 {
                     certificate.IsActive = false;
-
-                    foreach (var booking in _store.Bookings.Values.Where(x =>
-                        x.StudentId == certificate.StudentId
-                        && x.Status is BookingStatus.Pending or BookingStatus.Approved
-                        && x.StartAt > now))
-                    {
-                        booking.Status = BookingStatus.Cancelled;
-                        booking.RejectionReason = "Sertifikat muddati tugaganligi sababli ruxsat avtomatik bekor qilindi.";
-                    }
+                    CancelFutureBookings(certificate.StudentId, now);
                 }
             }
         });
+    }
+
+    private void CancelFutureBookings(string studentId, DateTimeOffset now)
+    {
+        foreach (var booking in _store.Bookings.Values.Where(x =>
+            x.StudentId == studentId
+            && x.Status is BookingStatus.Pending or BookingStatus.Approved
+            && x.StartAt > now))
+        {
+            booking.Status = BookingStatus.Cancelled;
+            booking.RejectionReason = "Sertifikat muddati tugaganligi sababli ruxsat avtomatik bekor qilindi.";
+        }
     }
 }
