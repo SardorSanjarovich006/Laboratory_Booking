@@ -13,3 +13,14 @@ public sealed record RegisterRequest(
     UserRole Role);
 
 public sealed record LoginRequest(string Username, string Password);
+
+public sealed record TotpVerifyRequest(string Code);
+
+public sealed record PasswordResetRequest(string Username);
+
+public sealed record PasswordResetConfirmRequest(string Token, string NewPassword);
+
+public sealed record PasswordResetState(
+    string UserId,
+    string Token,
+    DateTimeOffset ExpiresAt);

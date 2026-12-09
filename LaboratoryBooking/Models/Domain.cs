@@ -24,6 +24,8 @@ public sealed class User
     public required string FullName { get; init; }
     public required string PasswordHash { get; set; }
     public required UserRole Role { get; init; }
+    public string? TotpSecret { get; set; }
+    public bool IsTotpEnabled { get; set; }
 }
 
 public sealed class Equipment

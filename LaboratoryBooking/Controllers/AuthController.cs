@@ -6,6 +6,7 @@ using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using System.Text.Json;
+using OtpNet;
 
 namespace LaboratoryBooking.Controllers;
 
@@ -17,17 +18,20 @@ public sealed class AuthController : ControllerBase
     private readonly GoogleOAuthStateService _oauthState;
     private readonly IConfiguration _configuration;
     private readonly IHttpClientFactory _httpClientFactory;
+    private readonly SecurityProtectionService _security;
 
     public AuthController(
         InMemoryStore store,
         GoogleOAuthStateService oauthState,
         IConfiguration configuration,
-        IHttpClientFactory httpClientFactory)
+        IHttpClientFactory httpClientFactory,
+        SecurityProtectionService security)
     {
         _store = store;
         _oauthState = oauthState;
         _configuration = configuration;
         _httpClientFactory = httpClientFactory;
+        _security = security;
     }
 
     [HttpPost("register")]
@@ -105,11 +109,23 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPost("login")]
-    public IActionResult Login([FromBody] LoginRequest request)
+    public IActionResult Login([FromBody] LoginRequest request, [FromQuery] string? totpCode)
     {
         if (string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrWhiteSpace(request.Password))
         {
             return BadRequest(new { message = "Login va parolni kiriting." });
+        }
+
+        var failureKey = $"{HttpContext.Connection.RemoteIpAddress}:{request.Username.Trim()}";
+        if (_security.IsLocked(failureKey))
+        {
+            var remaining = _security.RemainingLock(failureKey);
+            Response.Headers.RetryAfter = $"{Math.Ceiling(remaining.TotalSeconds)}";
+            return StatusCode(429, new
+            {
+                message = "Ko‘p muvaffaqiyatsiz urinishlar. 15 daqiqadan keyin qayta urinib ko‘ring.",
+                retryAfterSeconds = Math.Ceiling(remaining.TotalSeconds)
+            });
         }
 
         var user = _store.Read(() => _store.Users.Values.FirstOrDefault(x =>
@@ -117,8 +133,42 @@ public sealed class AuthController : ControllerBase
 
         if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
         {
+            _security.RegisterFailure(failureKey);
             return Unauthorized(new { message = "Login yoki parol noto‘g‘ri." });
         }
+
+        if (user.IsTotpEnabled)
+        {
+            if (string.IsNullOrWhiteSpace(totpCode))
+            {
+                return StatusCode(401, new
+                {
+                    mfaRequired = true,
+                    message = "TOTP 2FA kodini kiriting."
+                });
+            }
+
+            var totp = new Totp(Base32Encoding.ToBytes(user.TotpSecret!));
+            if (!totp.VerifyTotp(totpCode, out _, new VerificationWindow(previous: 1, future: 1)))
+            {
+                _security.RegisterFailure(failureKey);
+                return Unauthorized(new
+                {
+                    mfaRequired = true,
+                    message = "TOTP kod noto‘g‘ri."
+                });
+            }
+        }
+
+        _security.ResetFailures(failureKey);
+        Response.Cookies.Append("LabReserve.Session", user.Id, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = Request.IsHttps,
+            SameSite = SameSiteMode.Lax,
+            IsEssential = true,
+            MaxAge = TimeSpan.FromHours(8)
+        });
 
         return Ok(new
         {
@@ -131,6 +181,142 @@ public sealed class AuthController : ControllerBase
                 Role = user.Role.ToString()
             }
         });
+    }
+
+    [HttpPost("2fa/setup")]
+    public IActionResult SetupTotp()
+    {
+        var user = GetCookieUser();
+        if (user is null)
+        {
+            return Unauthorized(new { message = "Avval tizimga kiring." });
+        }
+
+        var secretBytes = KeyGeneration.GenerateRandomKey(20);
+        var secret = Base32Encoding.ToString(secretBytes);
+        user.TotpSecret = secret;
+        user.IsTotpEnabled = false;
+
+        var issuer = Uri.EscapeDataString("LabReserve");
+        var account = Uri.EscapeDataString(user.Username);
+        var otpauthUri = $"otpauth://totp/{issuer}:{account}?secret={secret}&issuer={issuer}&digits=6&period=30";
+        return Ok(new
+        {
+            secret,
+            otpauthUri,
+            message = "Authenticator ilovasida QR yoki kalitni qo‘shing, so‘ng kodni tasdiqlang."
+        });
+    }
+
+    [HttpPost("2fa/verify")]
+    public IActionResult VerifyTotp([FromBody] TotpVerifyRequest request)
+    {
+        var user = GetCookieUser();
+        if (user is null)
+        {
+            return Unauthorized(new { message = "Avval tizimga kiring." });
+        }
+
+        if (string.IsNullOrWhiteSpace(user.TotpSecret))
+        {
+            return BadRequest(new { message = "Avval 2FA sozlamasini boshlang." });
+        }
+
+        var totp = new Totp(Base32Encoding.ToBytes(user.TotpSecret));
+        if (!totp.VerifyTotp(request.Code, out _, new VerificationWindow(previous: 1, future: 1)))
+        {
+            return Unauthorized(new { message = "TOTP kod noto‘g‘ri." });
+        }
+
+        user.IsTotpEnabled = true;
+        return Ok(new { message = "TOTP 2FA yoqildi.", enabled = true });
+    }
+
+    [HttpPost("2fa/disable")]
+    public IActionResult DisableTotp([FromBody] TotpVerifyRequest request)
+    {
+        var user = GetCookieUser();
+        if (user is null)
+        {
+            return Unauthorized(new { message = "Avval tizimga kiring." });
+        }
+
+        if (!user.IsTotpEnabled || string.IsNullOrWhiteSpace(user.TotpSecret))
+        {
+            return Ok(new { message = "TOTP 2FA yoqilmagan.", enabled = false });
+        }
+
+        var totp = new Totp(Base32Encoding.ToBytes(user.TotpSecret));
+        if (!totp.VerifyTotp(request.Code, out _, new VerificationWindow(previous: 1, future: 1)))
+        {
+            return Unauthorized(new { message = "TOTP kod noto‘g‘ri." });
+        }
+
+        user.IsTotpEnabled = false;
+        user.TotpSecret = null;
+        return Ok(new { message = "TOTP 2FA o‘chirildi.", enabled = false });
+    }
+
+    [HttpPost("password/reset-request")]
+    public IActionResult PasswordResetRequest([FromBody] PasswordResetRequest request)
+    {
+        var user = _store.Read(() => _store.Users.Values.FirstOrDefault(x =>
+            x.Username.Equals(request.Username?.Trim() ?? "", StringComparison.OrdinalIgnoreCase)));
+
+        if (user is not null)
+        {
+            var reset = _security.CreateResetToken(user.Id);
+            if (_configuration["DemoPasswordReset"] != "false")
+            {
+                return Ok(new
+                {
+                    message = "Demo uchun tiklash tokeni yaratildi.",
+                    resetToken = reset.Token,
+                    expiresAt = reset.ExpiresAt
+                });
+            }
+        }
+
+        return Ok(new
+        {
+            message = "Agar hisob mavjud bo‘lsa, parolni tiklash yo‘riqnomasi yuboriladi."
+        });
+    }
+
+    [HttpPost("password/reset-confirm")]
+    public IActionResult PasswordResetConfirm([FromBody] PasswordResetConfirmRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Token)
+            || string.IsNullOrWhiteSpace(request.NewPassword)
+            || request.NewPassword.Length < 8)
+        {
+            return BadRequest(new { message = "Token va kamida 8 belgili yangi parol talab qilinadi." });
+        }
+
+        if (!_security.TryConsumeResetToken(request.Token, out var reset) || reset is null)
+        {
+            return BadRequest(new { message = "Tiklash tokeni noto‘g‘ri yoki muddati tugagan." });
+        }
+
+        var user = _store.Read(() => _store.Users.TryGetValue(reset.UserId, out var found) ? found : null);
+        if (user is null)
+        {
+            return BadRequest(new { message = "Foydalanuvchi topilmadi." });
+        }
+
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword, workFactor: 12);
+        user.IsTotpEnabled = false;
+        user.TotpSecret = null;
+        return Ok(new { message = "Parol muvaffaqiyatli tiklandi. TOTP 2FA qayta sozlanishi kerak." });
+    }
+
+    private User? GetCookieUser()
+    {
+        if (!Request.Cookies.TryGetValue("LabReserve.Session", out var userId))
+        {
+            return null;
+        }
+        return _store.Read(() => _store.Users.TryGetValue(userId, out var found) ? found : null);
     }
 
     [HttpGet("google")]
