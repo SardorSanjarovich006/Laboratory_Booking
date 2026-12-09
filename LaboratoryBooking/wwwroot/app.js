@@ -155,7 +155,18 @@ document.querySelectorAll('[data-view-link]').forEach(button => button.addEventL
 
 function applySession() {
   if (!state.user) {
-    document.getElementById('authScreen').classList.add('open');
+    fetch('/api/auth/me', { credentials: 'same-origin' })
+      .then(async response => {
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        state.user = data.user;
+        state.role = data.user.id;
+        localStorage.setItem('labreserve-session', JSON.stringify(data.user));
+        applySession();
+      })
+      .catch(() => {
+        document.getElementById('authScreen').classList.add('open');
+      });
     return;
   }
 
@@ -178,6 +189,10 @@ document.querySelectorAll('[data-auth-tab]').forEach(button => {
     document.querySelectorAll('[data-auth-tab]').forEach(x => x.classList.toggle('active', x === button));
     document.querySelectorAll('.auth-form').forEach(x => x.classList.remove('active'));
     document.getElementById(button.dataset.authTab === 'register' ? 'registerForm' : 'loginForm').classList.add('active');
+  });
+
+  document.getElementById('googleLoginBtn').addEventListener('click', () => {
+    window.location.assign('/api/auth/google');
   });
 });
 
@@ -230,6 +245,7 @@ document.getElementById('registerForm').addEventListener('submit', async event =
 
 document.getElementById('logoutBtn').addEventListener('click', () => {
   localStorage.removeItem('labreserve-session');
+  fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
   state.role = null;
   state.user = null;
   applySession();
@@ -291,4 +307,11 @@ document.getElementById('certificateActions').addEventListener('click', async ev
 });
 
 document.getElementById('todayLabel').textContent = new Date().toLocaleDateString('uz-UZ', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
+const oauthParams = new URLSearchParams(window.location.search);
+if (oauthParams.has('oauth_error')) {
+  showToast('Google orqali kirishda xatolik: ' + oauthParams.get('oauth_error'));
+}
+if (oauthParams.has('oauth')) {
+  window.history.replaceState({}, document.title, '/');
+}
 applySession();
