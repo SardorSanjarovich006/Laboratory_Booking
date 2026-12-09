@@ -46,6 +46,14 @@ D:\FB-1\LaboratoryBooking\obj\Debug\net10.0\LaboratoryBooking.genruntimeconfig.c
 D:\FB-1\LaboratoryBooking\obj\Debug\net10.0\ref\LaboratoryBooking.dll
 D:\FB-1\LaboratoryBooking\obj\Debug\net10.0\LaboratoryBooking.sourcelink.json
 D:\FB-1\LaboratoryBooking\bin\Debug\net10.0\BCrypt-Net-Next.dll
-D:\FB-1\LaboratoryBooking\obj\Debug\net10.0\compressed\ia550tatdj-{0}-z502e2x7y1-z502e2x7y1.gz
-D:\FB-1\LaboratoryBooking\obj\Debug\net10.0\compressed\oofz5bzyri-{0}-areeaenq88-areeaenq88.gz
-D:\FB-1\LaboratoryBooking\obj\Debug\net10.0\compressed\j9tj4crea1-{0}-sja0w86sh9-sja0w86sh9.gz
+D:\FB-1\LaboratoryBooking\bin\Debug\net10.0\Microsoft.Bcl.Cryptography.dll
+D:\FB-1\LaboratoryBooking\bin\Debug\net10.0\Microsoft.IdentityModel.Abstractions.dll
+D:\FB-1\LaboratoryBooking\bin\Debug\net10.0\Microsoft.IdentityModel.JsonWebTokens.dll
+D:\FB-1\LaboratoryBooking\bin\Debug\net10.0\Microsoft.IdentityModel.Logging.dll
+D:\FB-1\LaboratoryBooking\bin\Debug\net10.0\Microsoft.IdentityModel.Protocols.dll
+D:\FB-1\LaboratoryBooking\bin\Debug\net10.0\Microsoft.IdentityModel.Protocols.OpenIdConnect.dll
+D:\FB-1\LaboratoryBooking\bin\Debug\net10.0\Microsoft.IdentityModel.Tokens.dll
+D:\FB-1\LaboratoryBooking\bin\Debug\net10.0\System.IdentityModel.Tokens.Jwt.dll
+D:\FB-1\LaboratoryBooking\obj\Debug\net10.0\compressed\ia550tatdj-{0}-t6fjcoeyzz-t6fjcoeyzz.gz
+D:\FB-1\LaboratoryBooking\obj\Debug\net10.0\compressed\oofz5bzyri-{0}-qhtrf2mqbf-qhtrf2mqbf.gz
+D:\FB-1\LaboratoryBooking\obj\Debug\net10.0\compressed\j9tj4crea1-{0}-akqwdmdiyp-akqwdmdiyp.gz

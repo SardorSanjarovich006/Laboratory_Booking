@@ -25,6 +25,27 @@ Parollar bcrypt algoritmi bilan saqlanadi (bcrypt work factor: 12). API:
 - `POST /api/auth/register`
 - `POST /api/auth/login`
 
+## Google OAuth 2.0
+
+Google Cloud Console’da Web application OAuth client yarating va callback URI sifatida quyidagini qo‘shing:
+
+`http://localhost:5090/api/auth/google/callback`
+
+Muhit o‘zgaruvchilari:
+
+- `GoogleOAuth__ClientId`
+- `GoogleOAuth__ClientSecret`
+
+PowerShell:
+
+```powershell
+$env:GoogleOAuth__ClientId = "<GOOGLE_CLIENT_ID>"
+$env:GoogleOAuth__ClientSecret = "<GOOGLE_CLIENT_SECRET>"
+dotnet run --urls http://localhost:5090
+```
+
+Oqim Authorization Code + PKCE (S256), tasodifiy `state` va `nonce`, Google JWKS orqali imzo tekshiruvi hamda issuer, audience, lifetime va nonce tekshiruvini ishlatadi.
+
 ## Ishga tushirish
 
 ```powershell
