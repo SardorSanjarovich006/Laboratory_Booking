@@ -54,6 +54,7 @@ D:\FB-1\LaboratoryBooking\bin\Debug\net10.0\Microsoft.IdentityModel.Protocols.dl
 D:\FB-1\LaboratoryBooking\bin\Debug\net10.0\Microsoft.IdentityModel.Protocols.OpenIdConnect.dll
 D:\FB-1\LaboratoryBooking\bin\Debug\net10.0\Microsoft.IdentityModel.Tokens.dll
 D:\FB-1\LaboratoryBooking\bin\Debug\net10.0\System.IdentityModel.Tokens.Jwt.dll
-D:\FB-1\LaboratoryBooking\obj\Debug\net10.0\compressed\ia550tatdj-{0}-t6fjcoeyzz-t6fjcoeyzz.gz
-D:\FB-1\LaboratoryBooking\obj\Debug\net10.0\compressed\oofz5bzyri-{0}-qhtrf2mqbf-qhtrf2mqbf.gz
-D:\FB-1\LaboratoryBooking\obj\Debug\net10.0\compressed\j9tj4crea1-{0}-akqwdmdiyp-akqwdmdiyp.gz
+D:\FB-1\LaboratoryBooking\bin\Debug\net10.0\Otp.NET.dll
+D:\FB-1\LaboratoryBooking\obj\Debug\net10.0\compressed\ia550tatdj-{0}-681u7qnzb6-681u7qnzb6.gz
+D:\FB-1\LaboratoryBooking\obj\Debug\net10.0\compressed\oofz5bzyri-{0}-ammy06d4tb-ammy06d4tb.gz
+D:\FB-1\LaboratoryBooking\obj\Debug\net10.0\compressed\j9tj4crea1-{0}-zxi4u6uryd-zxi4u6uryd.gz

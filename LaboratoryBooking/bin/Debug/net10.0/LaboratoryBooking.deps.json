@@ -10,7 +10,8 @@
         "dependencies": {
           "BCrypt.Net-Next": "4.2.0",
           "Microsoft.AspNetCore.OpenApi": "10.0.15",
-          "Microsoft.IdentityModel.Protocols.OpenIdConnect": "8.25.0"
+          "Microsoft.IdentityModel.Protocols.OpenIdConnect": "8.25.0",
+          "Otp.NET": "1.4.1"
         },
         "runtime": {
           "LaboratoryBooking.dll": {}
@@ -126,6 +127,15 @@
           }
         }
       },
+      "Otp.NET/1.4.1": {
+        "runtime": {
+          "lib/net10.0/Otp.NET.dll": {
+            "assemblyVersion": "1.4.1.0",
+            "fileVersion": "1.4.1.0",
+            "localPath": "Otp.NET.dll"
+          }
+        }
+      },
       "System.IdentityModel.Tokens.Jwt/8.25.0": {
         "dependencies": {
           "Microsoft.IdentityModel.JsonWebTokens": "8.25.0",
@@ -216,6 +226,13 @@
       "sha512": "sha512-wavlgBYnn7uU/ZGhFHNl0UlDOlwz+6KRduKkqdCCbfxxANaQ1rmBpETVGdwXanAM6twQOxsvI3CBEGF4OScbeQ==",
       "path": "microsoft.openapi/2.13.0",
       "hashPath": "microsoft.openapi.2.13.0.nupkg.sha512"
+    },
+    "Otp.NET/1.4.1": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-UXjZ80T6BfVACJWmEcz4UFZ93hwX3STKojKvVpPk3qUhubjnLwIiZMsI4Hh91HhYxC0JlatNdNrVK2wkv4O9/Q==",
+      "path": "otp.net/1.4.1",
+      "hashPath": "otp.net.1.4.1.nupkg.sha512"
     },
     "System.IdentityModel.Tokens.Jwt/8.25.0": {
       "type": "package",

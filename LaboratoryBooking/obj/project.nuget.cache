@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "dgSpecHash": "gJ7NGy2+s48=",
+  "dgSpecHash": "q9d6nv34Vtc=",
   "success": true,
   "projectFilePath": "D:\\FB-1\\LaboratoryBooking\\LaboratoryBooking.csproj",
   "expectedPackageFiles": [
@@ -14,6 +14,7 @@
     "C:\\Users\\user\\.nuget\\packages\\microsoft.identitymodel.protocols.openidconnect\\8.25.0\\microsoft.identitymodel.protocols.openidconnect.8.25.0.nupkg.sha512",
     "C:\\Users\\user\\.nuget\\packages\\microsoft.identitymodel.tokens\\8.25.0\\microsoft.identitymodel.tokens.8.25.0.nupkg.sha512",
     "C:\\Users\\user\\.nuget\\packages\\microsoft.openapi\\2.13.0\\microsoft.openapi.2.13.0.nupkg.sha512",
+    "C:\\Users\\user\\.nuget\\packages\\otp.net\\1.4.1\\otp.net.1.4.1.nupkg.sha512",
     "C:\\Users\\user\\.nuget\\packages\\system.identitymodel.tokens.jwt\\8.25.0\\system.identitymodel.tokens.jwt.8.25.0.nupkg.sha512"
   ],
   "logs": []

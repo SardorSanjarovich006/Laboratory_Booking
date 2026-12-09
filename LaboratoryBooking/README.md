@@ -46,6 +46,21 @@ dotnet run --urls http://localhost:5090
 
 Oqim Authorization Code + PKCE (S256), tasodifiy `state` va `nonce`, Google JWKS orqali imzo tekshiruvi hamda issuer, audience, lifetime va nonce tekshiruvini ishlatadi.
 
+## Brute-force, 2FA va parolni tiklash
+
+- 5 marta noto‘g‘ri login urinishidan keyin hisob/IP kombinatsiyasi 15 daqiqaga bloklanadi.
+- TOTP 2FA:
+  - `POST /api/auth/2fa/setup`
+  - `POST /api/auth/2fa/verify`
+  - `POST /api/auth/2fa/disable`
+- Login TOTP uchun `totpCode` query parametri bilan yuborilishi mumkin:
+  `POST /api/auth/login?totpCode=123456`
+- Parolni tiklash:
+  - `POST /api/auth/password/reset-request`
+  - `POST /api/auth/password/reset-confirm`
+
+Demo rejimida reset token javobda qaytariladi (`DemoPasswordReset=true`). Production uchun reset tokenni HTTP javobda qaytarmasdan emailga yuborish va `DemoPasswordReset=false` o‘rnatish kerak.
+
 ## Ishga tushirish
 
 ```powershell

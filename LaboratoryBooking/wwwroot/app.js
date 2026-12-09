@@ -208,13 +208,30 @@ document.querySelectorAll('[data-demo]').forEach(button => {
 document.getElementById('loginForm').addEventListener('submit', async event => {
   event.preventDefault();
   try {
-    const data = await api('/api/auth/login', {
+    const username = document.getElementById('loginUsername').value;
+    const password = document.getElementById('loginPassword').value;
+    let totpCode = null;
+
+    const firstResponse = await fetch('/api/auth/login', {
       method: 'POST',
-      body: JSON.stringify({
-        username: document.getElementById('loginUsername').value,
-        password: document.getElementById('loginPassword').value
-      })
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password })
     });
+    let firstData = await firstResponse.json().catch(() => ({}));
+
+    if (firstResponse.status === 401 && firstData.mfaRequired) {
+      totpCode = prompt('Authenticator ilovasidagi 6 raqamli TOTP kodini kiriting:');
+      if (!totpCode) return;
+    } else if (!firstResponse.ok) {
+      throw new Error(firstData.message || 'Kirish amalga oshmadi');
+    }
+
+    const data = totpCode
+      ? await api(`/api/auth/login?totpCode=${encodeURIComponent(totpCode)}`, {
+          method: 'POST',
+          body: JSON.stringify({ username, password })
+        })
+      : firstData;
     state.user = data.user;
     state.role = data.user.id;
     localStorage.setItem('labreserve-session', JSON.stringify(data.user));
@@ -238,6 +255,45 @@ document.getElementById('registerForm').addEventListener('submit', async event =
     });
     showToast('Ro‘yxatdan o‘tish muvaffaqiyatli. Endi kiring.');
     document.querySelector('[data-auth-tab="login"]').click();
+  } catch (error) {
+    showToast(error.message);
+  }
+});
+
+document.getElementById('passwordResetBtn').addEventListener('click', async () => {
+  const username = prompt('Parol tiklanadigan login:');
+  if (!username) return;
+  try {
+    const data = await api('/api/auth/password/reset-request', {
+      method: 'POST',
+      body: JSON.stringify({ username })
+    });
+    showToast(data.message);
+    if (!data.resetToken) return;
+
+    const newPassword = prompt('Yangi parolni kiriting (kamida 8 belgi):');
+    if (!newPassword) return;
+    await api('/api/auth/password/reset-confirm', {
+      method: 'POST',
+      body: JSON.stringify({ token: data.resetToken, newPassword })
+    });
+    showToast('Parol tiklandi');
+  } catch (error) {
+    showToast(error.message);
+  }
+});
+
+document.getElementById('setup2faBtn').addEventListener('click', async () => {
+  try {
+    const setup = await api('/api/auth/2fa/setup', { method: 'POST', body: '{}' });
+    alert(`Authenticator ilovasiga qo‘shing:\nSecret: ${setup.secret}\n\nQR uchun otpauth URI:\n${setup.otpauthUri}`);
+    const code = prompt('Authenticator ilovasidagi 6 raqamli kod:');
+    if (!code) return;
+    await api('/api/auth/2fa/verify', {
+      method: 'POST',
+      body: JSON.stringify({ code })
+    });
+    showToast('TOTP 2FA yoqildi');
   } catch (error) {
     showToast(error.message);
   }
