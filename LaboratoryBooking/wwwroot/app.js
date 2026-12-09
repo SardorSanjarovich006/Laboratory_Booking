@@ -1,6 +1,20 @@
-const state = { role: 'student-1', equipment: [], bookings: [], certificates: [] };
+const savedSession = JSON.parse(localStorage.getItem('labreserve-session') || 'null');
+const state = {
+  role: savedSession?.id || null,
+  user: savedSession,
+  equipment: [],
+  bookings: [],
+  certificates: []
+};
 
-const roleNames = { 'student-1': 'Talaba', 'lab-1': 'Laborant', 'head-1': 'Kafedra mudiri' };
+const roleNames = {
+  'student-1': 'Talaba',
+  'lab-1': 'Laborant',
+  'head-1': 'Kafedra mudiri',
+  Student: 'Talaba',
+  LabAssistant: 'Laborant',
+  DepartmentHead: 'Kafedra mudiri'
+};
 const statusNames = { Pending: 'Kutilmoqda', Approved: 'Tasdiqlangan', CheckedOut: 'Berildi', Completed: 'Yakunlangan', Cancelled: 'Bekor qilingan', Rejected: 'Rad etilgan' };
 
 async function api(path, options = {}) {
@@ -14,6 +28,7 @@ async function api(path, options = {}) {
 }
 
 async function loadData() {
+  if (!state.role) return;
   try {
     const [equipment, bookings, certificates] = await Promise.all([
       api('/api/equipment'),
@@ -34,7 +49,7 @@ function equipmentIcon() {
 }
 
 function render() {
-  const certificate = state.certificates.find(x => x.studentId === 'student-1');
+  const certificate = state.certificates.find(x => x.studentId === state.role);
   const valid = certificate?.isCurrentlyValid;
 
   document.getElementById('equipmentCount').textContent = state.equipment.length;
@@ -75,11 +90,11 @@ function renderBookings() {
   document.getElementById('bookingTable').innerHTML = (sorted.map(item => {
     const equipment = state.equipment.find(x => x.id === item.equipmentId);
     let actions = '';
-    if (state.role === 'head-1' && item.status === 'Pending') {
+    if (state.user?.role === 'DepartmentHead' && item.status === 'Pending') {
       actions = `<button class="action-button accept" data-action="approve" data-id="${item.id}">Tasdiqlash</button><button class="action-button reject" data-action="reject" data-id="${item.id}">Rad etish</button>`;
-    } else if (state.role === 'lab-1' && item.status === 'Approved') {
+    } else if (state.user?.role === 'LabAssistant' && item.status === 'Approved') {
       actions = `<button class="action-button accept" data-action="check-out" data-id="${item.id}">Jihozni berish</button>`;
-    } else if (state.role === 'lab-1' && item.status === 'CheckedOut') {
+    } else if (state.user?.role === 'LabAssistant' && item.status === 'CheckedOut') {
       actions = `<button class="action-button accept" data-action="complete" data-id="${item.id}">Qaytarishni tasdiqlash</button>`;
     } else if (item.status !== 'Completed' && item.status !== 'Cancelled' && item.status !== 'Rejected') {
       actions = `<button class="action-button reject" data-action="cancel" data-id="${item.id}">Bekor qilish</button>`;
@@ -94,7 +109,7 @@ function renderCertificate(certificate) {
   document.getElementById('certInstruction').textContent = certificate?.safetyInstructionCompleted ? 'O‘tgan' : 'O‘tmagan';
   document.getElementById('certExpiry').textContent = certificate?.expiresAt ? formatDate(certificate.expiresAt) : '—';
   const actions = document.getElementById('certificateActions');
-  if (state.role === 'lab-1' || state.role === 'head-1') {
+  if (state.user?.role === 'LabAssistant' || state.user?.role === 'DepartmentHead') {
     actions.innerHTML = `<button class="secondary-button" data-cert-action="expire">Muddatini tugatish</button> <button class="primary-button" data-cert-action="renew">Yangilash</button>`;
   } else {
     actions.innerHTML = '';
@@ -138,14 +153,86 @@ function switchView(view) {
 document.querySelectorAll('.nav-item').forEach(button => button.addEventListener('click', () => switchView(button.dataset.view)));
 document.querySelectorAll('[data-view-link]').forEach(button => button.addEventListener('click', () => switchView(button.dataset.viewLink)));
 
-document.getElementById('roleSelect').addEventListener('change', async event => {
-  state.role = event.target.value;
-  document.getElementById('profileRole').textContent = roleNames[state.role];
-  document.getElementById('profileName').textContent = state.role === 'student-1' ? 'Sardor Jonimqulov' : roleNames[state.role];
-  document.getElementById('avatarText').textContent = state.role === 'student-1' ? 'JS' : state.role === 'lab-1' ? 'LB' : 'KM';
-  document.getElementById('newBookingBtn').style.display = state.role === 'student-1' ? '' : 'none';
-  document.getElementById('bookingSubtitle').textContent = state.role === 'student-1' ? 'Sizning bandlovlaringiz' : state.role === 'head-1' ? 'Tasdiqlashga yuborilgan so‘rovlar' : 'Jihoz berish va qaytarish jarayonlari';
-  await loadData();
+function applySession() {
+  if (!state.user) {
+    document.getElementById('authScreen').classList.add('open');
+    return;
+  }
+
+  document.getElementById('authScreen').classList.remove('open');
+  document.getElementById('profileRole').textContent = roleNames[state.user.role] || roleNames[state.role] || state.user.role;
+  document.getElementById('profileName').textContent = state.user.fullName;
+  const initials = state.user.fullName.split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
+  document.getElementById('avatarText').textContent = initials || 'U';
+  document.getElementById('newBookingBtn').style.display = state.user.role === 'Student' ? '' : 'none';
+  document.getElementById('bookingSubtitle').textContent = state.user.role === 'Student'
+    ? 'Sizning bandlovlaringiz'
+    : state.user.role === 'DepartmentHead'
+      ? 'Tasdiqlashga yuborilgan so‘rovlar'
+      : 'Jihoz berish va qaytarish jarayonlari';
+  loadData();
+}
+
+document.querySelectorAll('[data-auth-tab]').forEach(button => {
+  button.addEventListener('click', () => {
+    document.querySelectorAll('[data-auth-tab]').forEach(x => x.classList.toggle('active', x === button));
+    document.querySelectorAll('.auth-form').forEach(x => x.classList.remove('active'));
+    document.getElementById(button.dataset.authTab === 'register' ? 'registerForm' : 'loginForm').classList.add('active');
+  });
+});
+
+document.querySelectorAll('[data-demo]').forEach(button => {
+  button.addEventListener('click', () => {
+    const logins = { student:['student','student123'], lab:['lab','lab123'], head:['head','head123'] };
+    const [username, password] = logins[button.dataset.demo];
+    document.getElementById('loginUsername').value = username;
+    document.getElementById('loginPassword').value = password;
+  });
+});
+
+document.getElementById('loginForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  try {
+    const data = await api('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({
+        username: document.getElementById('loginUsername').value,
+        password: document.getElementById('loginPassword').value
+      })
+    });
+    state.user = data.user;
+    state.role = data.user.id;
+    localStorage.setItem('labreserve-session', JSON.stringify(data.user));
+    applySession();
+  } catch (error) {
+    showToast(error.message);
+  }
+});
+
+document.getElementById('registerForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  try {
+    await api('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({
+        fullName: document.getElementById('registerFullName').value,
+        username: document.getElementById('registerUsername').value,
+        password: document.getElementById('registerPassword').value,
+        role: 0
+      })
+    });
+    showToast('Ro‘yxatdan o‘tish muvaffaqiyatli. Endi kiring.');
+    document.querySelector('[data-auth-tab="login"]').click();
+  } catch (error) {
+    showToast(error.message);
+  }
+});
+
+document.getElementById('logoutBtn').addEventListener('click', () => {
+  localStorage.removeItem('labreserve-session');
+  state.role = null;
+  state.user = null;
+  applySession();
 });
 
 document.getElementById('refreshBtn').addEventListener('click', loadData);
@@ -204,4 +291,4 @@ document.getElementById('certificateActions').addEventListener('click', async ev
 });
 
 document.getElementById('todayLabel').textContent = new Date().toLocaleDateString('uz-UZ', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
-loadData();
+applySession();

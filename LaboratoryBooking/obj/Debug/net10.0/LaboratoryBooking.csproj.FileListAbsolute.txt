@@ -45,6 +45,7 @@ D:\FB-1\LaboratoryBooking\obj\Debug\net10.0\LaboratoryBooking.pdb
 D:\FB-1\LaboratoryBooking\obj\Debug\net10.0\LaboratoryBooking.genruntimeconfig.cache
 D:\FB-1\LaboratoryBooking\obj\Debug\net10.0\ref\LaboratoryBooking.dll
 D:\FB-1\LaboratoryBooking\obj\Debug\net10.0\LaboratoryBooking.sourcelink.json
-D:\FB-1\LaboratoryBooking\obj\Debug\net10.0\compressed\ia550tatdj-{0}-9wnwb5gal4-9wnwb5gal4.gz
-D:\FB-1\LaboratoryBooking\obj\Debug\net10.0\compressed\oofz5bzyri-{0}-ktujw9yg8t-ktujw9yg8t.gz
-D:\FB-1\LaboratoryBooking\obj\Debug\net10.0\compressed\j9tj4crea1-{0}-v68hf0z7kh-v68hf0z7kh.gz
+D:\FB-1\LaboratoryBooking\bin\Debug\net10.0\BCrypt-Net-Next.dll
+D:\FB-1\LaboratoryBooking\obj\Debug\net10.0\compressed\ia550tatdj-{0}-z502e2x7y1-z502e2x7y1.gz
+D:\FB-1\LaboratoryBooking\obj\Debug\net10.0\compressed\oofz5bzyri-{0}-areeaenq88-areeaenq88.gz
+D:\FB-1\LaboratoryBooking\obj\Debug\net10.0\compressed\j9tj4crea1-{0}-sja0w86sh9-sja0w86sh9.gz

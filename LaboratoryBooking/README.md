@@ -10,6 +10,21 @@ Variant 21 uchun ASP.NET Core 10 minimal Web API demo loyihasi.
 
 Demo autentifikatsiya uchun barcha himoyalangan so‘rovlarga `X-User-Id` sarlavhasini qo‘shing.
 
+## Kirish va ro‘yxatdan o‘tish
+
+Frontendda login ekrani ochiladi. Demo hisoblar:
+
+- Talaba: `student` / `student123`
+- Laborant: `lab` / `lab123`
+- Kafedra mudiri: `head` / `head123`
+
+Yangi foydalanuvchilar faqat Talaba rolida ro‘yxatdan o‘tishi mumkin.
+
+Parollar bcrypt algoritmi bilan saqlanadi (bcrypt work factor: 12). API:
+
+- `POST /api/auth/register`
+- `POST /api/auth/login`
+
 ## Ishga tushirish
 
 ```powershell
