@@ -19,19 +19,22 @@ public sealed class AuthController : ControllerBase
     private readonly IConfiguration _configuration;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly SecurityProtectionService _security;
+    private readonly SessionService _sessions;
 
     public AuthController(
         InMemoryStore store,
         GoogleOAuthStateService oauthState,
         IConfiguration configuration,
         IHttpClientFactory httpClientFactory,
-        SecurityProtectionService security)
+        SecurityProtectionService security,
+        SessionService sessions)
     {
         _store = store;
         _oauthState = oauthState;
         _configuration = configuration;
         _httpClientFactory = httpClientFactory;
         _security = security;
+        _sessions = sessions;
     }
 
     [HttpPost("register")]
@@ -161,13 +164,15 @@ public sealed class AuthController : ControllerBase
         }
 
         _security.ResetFailures(failureKey);
-        Response.Cookies.Append("LabReserve.Session", user.Id, new CookieOptions
+        Request.Cookies.TryGetValue("LabReserve.Session", out var oldSessionId);
+        _sessions.TryRotate(oldSessionId, user.Id, out var session);
+        Response.Cookies.Append("LabReserve.Session", session.Id, new CookieOptions
         {
             HttpOnly = true,
-            Secure = Request.IsHttps,
-            SameSite = SameSiteMode.Lax,
+            Secure = true,
+            SameSite = SameSiteMode.Strict,
             IsEssential = true,
-            MaxAge = TimeSpan.FromHours(8)
+            Expires = session.ExpiresAt
         });
 
         return Ok(new
@@ -312,11 +317,13 @@ public sealed class AuthController : ControllerBase
 
     private User? GetCookieUser()
     {
-        if (!Request.Cookies.TryGetValue("LabReserve.Session", out var userId))
+        if (!Request.Cookies.TryGetValue("LabReserve.Session", out var sessionId)
+            || !_sessions.TryGet(sessionId, out var session)
+            || session is null)
         {
             return null;
         }
-        return _store.Read(() => _store.Users.TryGetValue(userId, out var found) ? found : null);
+        return _store.Read(() => _store.Users.TryGetValue(session.UserId, out var found) ? found : null);
     }
 
     [HttpGet("google")]
@@ -492,13 +499,15 @@ public sealed class AuthController : ControllerBase
                 }
             });
 
-            Response.Cookies.Append("LabReserve.Session", user!.Id, new CookieOptions
+            Request.Cookies.TryGetValue("LabReserve.Session", out var oldSessionId);
+            _sessions.TryRotate(oldSessionId, user!.Id, out var session);
+            Response.Cookies.Append("LabReserve.Session", session.Id, new CookieOptions
             {
                 HttpOnly = true,
-                Secure = Request.IsHttps,
-                SameSite = SameSiteMode.Lax,
+                Secure = true,
+                SameSite = SameSiteMode.Strict,
                 IsEssential = true,
-                MaxAge = TimeSpan.FromHours(8)
+                Expires = session.ExpiresAt
             });
             return Redirect("/?oauth=success");
         }
@@ -515,12 +524,14 @@ public sealed class AuthController : ControllerBase
     [HttpGet("me")]
     public IActionResult Me()
     {
-        if (!Request.Cookies.TryGetValue("LabReserve.Session", out var userId))
+        if (!Request.Cookies.TryGetValue("LabReserve.Session", out var sessionId)
+            || !_sessions.TryGet(sessionId, out var session)
+            || session is null)
         {
             return Unauthorized(new { message = "Tizimga kirilmagan." });
         }
 
-        var user = _store.Read(() => _store.Users.TryGetValue(userId, out var found) ? found : null);
+        var user = _store.Read(() => _store.Users.TryGetValue(session.UserId, out var found) ? found : null);
         if (user is null)
         {
             return Unauthorized(new { message = "Sessiya topilmadi." });
@@ -541,7 +552,18 @@ public sealed class AuthController : ControllerBase
     [HttpPost("logout")]
     public IActionResult Logout()
     {
-        Response.Cookies.Delete("LabReserve.Session");
+        if (Request.Cookies.TryGetValue("LabReserve.Session", out var sessionId))
+        {
+            _sessions.Revoke(sessionId);
+        }
+
+        Response.Cookies.Delete("LabReserve.Session", new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = true,
+            SameSite = SameSiteMode.Strict,
+            IsEssential = true
+        });
         return Ok(new { message = "Tizimdan chiqildi." });
     }
 }

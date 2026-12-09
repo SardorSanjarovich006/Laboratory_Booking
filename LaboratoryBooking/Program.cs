@@ -9,6 +9,7 @@ builder.Services.AddSingleton<InMemoryStore>();
 builder.Services.AddSingleton<AbacPolicyService>();
 builder.Services.AddSingleton<GoogleOAuthStateService>();
 builder.Services.AddSingleton<SecurityProtectionService>();
+builder.Services.AddSingleton<SessionService>();
 builder.Services.AddHttpClient();
 builder.Services.AddHostedService<CertificateExpirationWorker>();
 
