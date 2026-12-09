@@ -39,11 +39,6 @@
 
     <div class="sidebar-bottom">
       <div class="role-label">Hozirgi rol</div>
-      <select id="roleSelect" class="role-select">
-        <option value="student-1">Talaba</option>
-        <option value="lab-1">Laborant</option>
-        <option value="head-1">Kafedra mudiri</option>
-      </select>
       <div class="profile">
         <div class="avatar" id="avatarText">JS</div>
         <div>
@@ -51,6 +46,7 @@
           <span id="profileRole">Talaba</span>
         </div>
       </div>
+      <button class="logout-button" id="logoutBtn">Chiqish</button>
     </div>
   </aside>
 
@@ -187,6 +183,40 @@
   </div>
 
   <div class="toast" id="toast"></div>
+
+  <div class="auth-backdrop" id="authScreen">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-mark">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v5l-5 8.5A2.5 2.5 0 0 0 7.2 20h9.6a2.5 2.5 0 0 0 2.2-3.5L14 8V3M8 15h8"/></svg>
+        </div>
+        <div><strong>LabReserve</strong><span>Laboratoriya jihozlarini band qilish</span></div>
+      </div>
+      <div class="auth-tabs">
+        <button class="auth-tab active" data-auth-tab="login">Kirish</button>
+        <button class="auth-tab" data-auth-tab="register">Ro‘yxatdan o‘tish</button>
+      </div>
+
+      <form id="loginForm" class="auth-form active">
+        <label>Login <input id="loginUsername" autocomplete="username" required></label>
+        <label>Parol <input id="loginPassword" type="password" autocomplete="current-password" required></label>
+        <button type="submit" class="primary-button auth-submit">Tizimga kirish</button>
+        <div class="demo-accounts">
+          <span>Demo hisoblar:</span>
+          <button type="button" data-demo="student">Talaba</button>
+          <button type="button" data-demo="lab">Laborant</button>
+          <button type="button" data-demo="head">Kafedra mudiri</button>
+        </div>
+      </form>
+
+      <form id="registerForm" class="auth-form">
+        <label>F.I.Sh <input id="registerFullName" autocomplete="name" required></label>
+        <label>Login <input id="registerUsername" autocomplete="username" minlength="3" required></label>
+        <label>Parol <input id="registerPassword" type="password" autocomplete="new-password" minlength="8" required></label>
+        <button type="submit" class="primary-button auth-submit">Ro‘yxatdan o‘tish</button>
+      </form>
+    </div>
+  </div>
   <script src="/app.js"></script>
 </body>
 </html>

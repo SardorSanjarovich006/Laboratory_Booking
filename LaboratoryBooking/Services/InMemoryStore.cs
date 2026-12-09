@@ -11,19 +11,25 @@ public sealed class InMemoryStore
         ["student-1"] = new User
         {
             Id = "student-1",
+            Username = "student",
             FullName = "JONIMQULOV SARDOR SANJAR O‘G‘LI",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("student123", workFactor: 12),
             Role = UserRole.Student
         },
         ["lab-1"] = new User
         {
             Id = "lab-1",
+            Username = "lab",
             FullName = "Laborant",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("lab123", workFactor: 12),
             Role = UserRole.LabAssistant
         },
         ["head-1"] = new User
         {
             Id = "head-1",
+            Username = "head",
             FullName = "Kafedra mudiri",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("head123", workFactor: 12),
             Role = UserRole.DepartmentHead
         }
     };
@@ -80,6 +86,14 @@ public sealed class InMemoryStore
         lock (_sync)
         {
             write();
+        }
+    }
+
+    public T WriteAuth<T>(Func<T> write)
+    {
+        lock (_sync)
+        {
+            return write();
         }
     }
 }
