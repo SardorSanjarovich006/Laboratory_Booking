@@ -18,15 +18,8 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseAuthorization();
+app.UseDefaultFiles();
+app.UseStaticFiles();
 app.MapControllers();
-app.MapGet("/", () => Results.Ok(new
-{
-    system = "Laboratoriya jihozlarini band qilish",
-    student = "JONIMQULOV SARDOR SANJAR O‘G‘LI",
-    group = "AMIT-KUN-AX-UZ-2402",
-    variant = 21,
-    demoHeader = "X-User-Id",
-    demoUsers = new[] { "student-1", "lab-1", "head-1" }
-}));
 
 app.Run();
