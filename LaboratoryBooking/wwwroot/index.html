@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LabReserve - Jihozlarni band qilish</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v5l-5 8.5A2.5 2.5 0 0 0 7.2 20h9.6a2.5 2.5 0 0 0 2.2-3.5L14 8V3M8 15h8"/></svg>
+      </div>
+      <div>
+        <strong>LabReserve</strong>
+        <span>Laboratoriya tizimi</span>
+      </div>
+    </div>
+
+    <nav class="nav">
+      <button class="nav-item active" data-view="dashboard">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        Boshqaruv
+      </button>
+      <button class="nav-item" data-view="equipment">
+        <svg viewBox="0 0 24 24"><path d="M14.5 4.5 19 9l-9.5 9.5a2.12 2.12 0 0 1-3 0l-1-1a2.12 2.12 0 0 1 0-3zM12 7l5 5M5 21h14"/></svg>
+        Jihozlar
+      </button>
+      <button class="nav-item" data-view="bookings">
+        <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3M8 18h6"/></svg>
+        Bandlovlar
+      </button>
+      <button class="nav-item" data-view="certificate" id="certificateNav">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/><path d="M8.5 12 7 21l5-3 5 3-1.5-9"/></svg>
+        Sertifikat
+      </button>
+    </nav>
+
+    <div class="sidebar-bottom">
+      <div class="role-label">Hozirgi rol</div>
+      <select id="roleSelect" class="role-select">
+        <option value="student-1">Talaba</option>
+        <option value="lab-1">Laborant</option>
+        <option value="head-1">Kafedra mudiri</option>
+      </select>
+      <div class="profile">
+        <div class="avatar" id="avatarText">JS</div>
+        <div>
+          <strong id="profileName">Sardor Jonimqulov</strong>
+          <span id="profileRole">Talaba</span>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <main>
+    <header class="topbar">
+      <div>
+        <p class="eyebrow" id="todayLabel"></p>
+        <h1 id="pageTitle">Boshqaruv</h1>
+      </div>
+      <div class="header-actions">
+        <button class="icon-button" title="Yangilash" id="refreshBtn">
+          <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.34 5.66M20 4v7h-7"/></svg>
+        </button>
+        <button class="primary-button" id="newBookingBtn">
+          <span>+</span> Yangi bandlov
+        </button>
+      </div>
+    </header>
+
+    <section id="dashboardView" class="view active">
+      <div class="notice" id="certificateNotice">
+        <div class="notice-icon">
+          <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
+        </div>
+        <div>
+          <strong>Xavfsizlik sertifikati faol</strong>
+          <p id="certificateNoticeText">Amal qilish muddati 6 oy davomida</p>
+        </div>
+        <span class="status-pill success" id="certificateStatus">Faol</span>
+      </div>
+
+      <div class="stats-grid">
+        <article class="stat-card">
+          <div class="stat-icon blue"><svg viewBox="0 0 24 24"><path d="M14.5 4.5 19 9l-9.5 9.5a2.12 2.12 0 0 1-3 0l-1-1a2.12 2.12 0 0 1 0-3z"/></svg></div>
+          <div><span>Jami jihozlar</span><strong id="equipmentCount">0</strong></div>
+        </article>
+        <article class="stat-card">
+          <div class="stat-icon amber"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+          <div><span>Kutilmoqda</span><strong id="pendingCount">0</strong></div>
+        </article>
+        <article class="stat-card">
+          <div class="stat-icon green"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 1-2.34-5.66M20 4v7h-7"/></svg></div>
+          <div><span>Tasdiqlangan</span><strong id="approvedCount">0</strong></div>
+        </article>
+        <article class="stat-card">
+          <div class="stat-icon purple"><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></div>
+          <div><span>Yakunlangan</span><strong id="completedCount">0</strong></div>
+        </article>
+      </div>
+
+      <div class="content-grid">
+        <section class="panel equipment-panel">
+          <div class="panel-header">
+            <div><h2>Jihozlar</h2><p>Bo‘lim laboratoriyalari</p></div>
+            <button class="text-button" data-view-link="equipment">Barchasi <span>→</span></button>
+          </div>
+          <div id="equipmentPreview" class="equipment-list"></div>
+        </section>
+        <section class="panel bookings-panel">
+          <div class="panel-header">
+            <div><h2>Oxirgi bandlovlar</h2><p>Hozirgi so‘rovlar</p></div>
+            <button class="text-button" data-view-link="bookings">Barchasi <span>→</span></button>
+          </div>
+          <div id="bookingPreview" class="booking-list"></div>
+        </section>
+      </div>
+    </section>
+
+    <section id="equipmentView" class="view">
+      <div class="panel">
+        <div class="panel-header">
+          <div><h2>Barcha jihozlar</h2><p>Laboratoriya inventariga oid jihozlar</p></div>
+        </div>
+        <div id="equipmentFull" class="equipment-grid"></div>
+      </div>
+    </section>
+
+    <section id="bookingsView" class="view">
+      <div class="panel">
+        <div class="panel-header">
+          <div><h2>Bandlovlar</h2><p id="bookingSubtitle">Sizning bandlovlaringiz</p></div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Jihoz</th><th>Talaba</th><th>Boshlanish</th><th>Tugash</th><th>Holati</th><th>Amallar</th></tr></thead>
+            <tbody id="bookingTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="certificateView" class="view">
+      <div class="panel certificate-panel">
+        <div class="panel-header"><div><h2>Xavfsizlik sertifikati</h2><p>Talabaning laboratoriya xavfsizlik hujjati</p></div></div>
+        <div class="certificate-details">
+          <div class="certificate-seal">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/><path d="M8.5 12 7 21l5-3 5 3-1.5-9"/></svg>
+          </div>
+          <div class="certificate-info">
+            <span>Talaba</span>
+            <strong>JONIMQULOV SARDOR SANJAR O‘G‘LI</strong>
+            <div class="certificate-meta">
+              <div><span>Holati</span><strong id="certState">Faol</strong></div>
+              <div><span>Instruktaj</span><strong id="certInstruction">O‘tgan</strong></div>
+              <div><span>Amal qilish muddati</span><strong id="certExpiry">—</strong></div>
+            </div>
+          </div>
+        </div>
+        <div class="certificate-actions" id="certificateActions"></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="bookingModal">
+    <div class="modal">
+      <div class="modal-header">
+        <div><h2>Yangi jihoz bandlovini yaratish</h2><p>Jihoz va vaqt oralig‘ini tanlang</p></div>
+        <button class="close-button" id="closeModal">×</button>
+      </div>
+      <form id="bookingForm">
+        <label>Jihoz
+          <select id="bookingEquipment" required></select>
+        </label>
+        <div class="form-row">
+          <label>Boshlanish<select id="bookingStart" required></select></label>
+          <label>Tugash<select id="bookingEnd" required></select></label>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="secondary-button" id="cancelModal">Bekor qilish</button>
+          <button type="submit" class="primary-button">Bandlash</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="/app.js"></script>
+</body>
+</html>
