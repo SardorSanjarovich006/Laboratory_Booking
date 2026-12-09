@@ -1,0 +1,62 @@
+namespace LaboratoryBooking.Models;
+
+public enum UserRole
+{
+    Student,
+    LabAssistant,
+    DepartmentHead
+}
+
+public enum BookingStatus
+{
+    Pending,
+    Approved,
+    CheckedOut,
+    Completed,
+    Cancelled,
+    Rejected
+}
+
+public sealed class User
+{
+    public required string Id { get; init; }
+    public required string FullName { get; init; }
+    public required UserRole Role { get; init; }
+}
+
+public sealed class Equipment
+{
+    public required int Id { get; init; }
+    public required string Name { get; init; }
+    public required string InventoryNumber { get; init; }
+    public required string Laboratory { get; init; }
+    public bool IsAvailable { get; set; } = true;
+}
+
+public sealed class SafetyCertificate
+{
+    public required string StudentId { get; init; }
+    public bool SafetyInstructionCompleted { get; set; }
+    public DateTimeOffset? IssuedAt { get; set; }
+    public DateTimeOffset? ExpiresAt { get; set; }
+    public bool IsActive { get; set; }
+
+    public bool IsValidAt(DateTimeOffset now) =>
+        IsActive
+        && SafetyInstructionCompleted
+        && IssuedAt.HasValue
+        && ExpiresAt.HasValue
+        && ExpiresAt.Value > now;
+}
+
+public sealed class Booking
+{
+    public required Guid Id { get; init; }
+    public required int EquipmentId { get; init; }
+    public required string StudentId { get; init; }
+    public required DateTimeOffset StartAt { get; init; }
+    public required DateTimeOffset EndAt { get; init; }
+    public BookingStatus Status { get; set; }
+    public DateTimeOffset CreatedAt { get; init; }
+    public string? RejectionReason { get; set; }
+}
