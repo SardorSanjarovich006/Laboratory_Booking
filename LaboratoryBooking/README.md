@@ -114,7 +114,7 @@ Talaba jihoz band qila olishi uchun:
 - sertifikat faol bo‘lishi;
 - sertifikatning amal qilish muddati tugamagan bo‘lishi;
 
-shartlari majburiy. Sertifikat muddati tugaganda avtomatik worker uni `IsActive = false` qiladi va kelajakdagi Pending/Approved bandlovlarni bekor qiladi.
+shartlari majburiy. Sertifikat muddati o‘tgan bo‘lsa, jihoz bandlash/olish so‘rovi ruxsatni darhol rad etadi, sertifikatni nofaol qiladi va kelajakdagi Pending/Approved bandlovlarni bekor qiladi. Fon workeri ham har 5 daqiqada muddati o‘tgan sertifikatlarni skanerlab, ruxsatni o‘chiradi.
 
 ## API oqimi
 
