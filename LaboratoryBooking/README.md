@@ -61,6 +61,15 @@ Oqim Authorization Code + PKCE (S256), tasodifiy `state` va `nonce`, Google JWKS
 
 Demo rejimida reset token javobda qaytariladi (`DemoPasswordReset=true`). Production uchun reset tokenni HTTP javobda qaytarmasdan emailga yuborish va `DemoPasswordReset=false` o‘rnatish kerak.
 
+## Xavfsiz sessiya
+
+- Cookie: `LabReserve.Session`
+- `HttpOnly`, `Secure`, `SameSite=Strict`
+- Sessiya identifikatori tasodifiy 32 bayt token; foydalanuvchi ID’si cookie ichida saqlanmaydi.
+- Muddati 8 soat; `/api/auth/me` muddati tugagan yoki bekor qilingan tokenni rad etadi.
+- Har muvaffaqiyatli login yoki Google callbackida eski sessiya bekor qilinib, yangi sessiya ID bilan almashtiriladi.
+- `/api/auth/logout` server sessiyasini bekor qiladi va cookie’ni o‘chiradi.
+
 ## Ishga tushirish
 
 ```powershell
