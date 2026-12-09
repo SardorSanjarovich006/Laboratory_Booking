@@ -1,12 +1,14 @@
 {
   "version": 2,
-  "dgSpecHash": "q9d6nv34Vtc=",
+  "dgSpecHash": "GN7oGuJ6rtg=",
   "success": true,
   "projectFilePath": "D:\\FB-1\\LaboratoryBooking\\LaboratoryBooking.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\user\\.nuget\\packages\\bcrypt.net-next\\4.2.0\\bcrypt.net-next.4.2.0.nupkg.sha512",
     "C:\\Users\\user\\.nuget\\packages\\microsoft.aspnetcore.openapi\\10.0.15\\microsoft.aspnetcore.openapi.10.0.15.nupkg.sha512",
     "C:\\Users\\user\\.nuget\\packages\\microsoft.bcl.cryptography\\10.0.2\\microsoft.bcl.cryptography.10.0.2.nupkg.sha512",
+    "C:\\Users\\user\\.nuget\\packages\\microsoft.data.sqlite\\10.0.16\\microsoft.data.sqlite.10.0.16.nupkg.sha512",
+    "C:\\Users\\user\\.nuget\\packages\\microsoft.data.sqlite.core\\10.0.16\\microsoft.data.sqlite.core.10.0.16.nupkg.sha512",
     "C:\\Users\\user\\.nuget\\packages\\microsoft.identitymodel.abstractions\\8.25.0\\microsoft.identitymodel.abstractions.8.25.0.nupkg.sha512",
     "C:\\Users\\user\\.nuget\\packages\\microsoft.identitymodel.jsonwebtokens\\8.25.0\\microsoft.identitymodel.jsonwebtokens.8.25.0.nupkg.sha512",
     "C:\\Users\\user\\.nuget\\packages\\microsoft.identitymodel.logging\\8.25.0\\microsoft.identitymodel.logging.8.25.0.nupkg.sha512",
@@ -15,6 +17,10 @@
     "C:\\Users\\user\\.nuget\\packages\\microsoft.identitymodel.tokens\\8.25.0\\microsoft.identitymodel.tokens.8.25.0.nupkg.sha512",
     "C:\\Users\\user\\.nuget\\packages\\microsoft.openapi\\2.13.0\\microsoft.openapi.2.13.0.nupkg.sha512",
     "C:\\Users\\user\\.nuget\\packages\\otp.net\\1.4.1\\otp.net.1.4.1.nupkg.sha512",
+    "C:\\Users\\user\\.nuget\\packages\\sqlitepclraw.bundle_e_sqlite3\\2.1.14\\sqlitepclraw.bundle_e_sqlite3.2.1.14.nupkg.sha512",
+    "C:\\Users\\user\\.nuget\\packages\\sqlitepclraw.core\\2.1.14\\sqlitepclraw.core.2.1.14.nupkg.sha512",
+    "C:\\Users\\user\\.nuget\\packages\\sqlitepclraw.lib.e_sqlite3\\2.1.14\\sqlitepclraw.lib.e_sqlite3.2.1.14.nupkg.sha512",
+    "C:\\Users\\user\\.nuget\\packages\\sqlitepclraw.provider.e_sqlite3\\2.1.14\\sqlitepclraw.provider.e_sqlite3.2.1.14.nupkg.sha512",
     "C:\\Users\\user\\.nuget\\packages\\system.identitymodel.tokens.jwt\\8.25.0\\system.identitymodel.tokens.jwt.8.25.0.nupkg.sha512"
   ],
   "logs": []

@@ -1,10 +1,11 @@
-const savedSession = JSON.parse(localStorage.getItem('labreserve-session') || 'null');
 const state = {
-  role: savedSession?.id || null,
-  user: savedSession,
+  role: null,
+  user: null,
   equipment: [],
   bookings: [],
-  certificates: []
+  certificates: [],
+  users: [],
+  audit: []
 };
 
 const roleNames = {
@@ -27,6 +28,16 @@ async function api(path, options = {}) {
   return data;
 }
 
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, character => ({
+    '&':'&amp;',
+    '<':'&lt;',
+    '>':'&gt;',
+    '"':'&quot;',
+    "'":'&#39;'
+  })[character]);
+}
+
 async function loadData() {
   if (!state.role) return;
   try {
@@ -38,6 +49,12 @@ async function loadData() {
     state.equipment = equipment;
     state.bookings = bookings;
     state.certificates = certificates;
+    if (state.user?.role === 'DepartmentHead') {
+      [state.users, state.audit] = await Promise.all([
+        api('/api/users'),
+        api('/api/audit')
+      ]);
+    }
     render();
   } catch (error) {
     showToast(error.message);
@@ -78,6 +95,29 @@ function render() {
   renderBookings();
   renderCertificate(certificate);
   renderBookingOptions();
+  renderUserManagement();
+}
+
+function renderUserManagement() {
+  const isHead = state.user?.role === 'DepartmentHead';
+  document.getElementById('userManagementNav').style.display = isHead ? '' : 'none';
+  if (!isHead) return;
+
+  const roleLabels = { Student:'Talaba', LabAssistant:'Laborant', DepartmentHead:'Kafedra mudiri' };
+  document.getElementById('userRoleTable').innerHTML = state.users.map(user => `
+    <tr>
+      <td><strong>${escapeHtml(user.fullName)}</strong><br><small>${escapeHtml(user.id)}</small></td>
+      <td>${escapeHtml(roleLabels[user.role] || user.role)}</td>
+      <td><select class="role-select-inline" data-role-select="${user.id}" ${user.id === state.user.id ? 'disabled' : ''}>
+        <option value="Student" ${user.role === 'Student' ? 'selected' : ''}>Talaba</option>
+        <option value="LabAssistant" ${user.role === 'LabAssistant' ? 'selected' : ''}>Laborant</option>
+        <option value="DepartmentHead" ${user.role === 'DepartmentHead' ? 'selected' : ''}>Kafedra mudiri</option>
+      </select></td>
+      <td><button class="action-button" data-role-save="${user.id}" ${user.id === state.user.id ? 'disabled' : ''}>Saqlash</button></td>
+    </tr>`).join('');
+  document.getElementById('auditTable').innerHTML = state.audit.map(entry => `
+    <tr><td>${formatShort(entry.occurredAt)}</td><td>${entry.userId || '—'}</td><td>${entry.ipAddress || '—'}</td><td>${entry.action}</td><td>${entry.outcome}</td></tr>
+  `).join('') || '<tr><td colspan="5">Audit hodisalari yo‘q</td></tr>';
 }
 
 function renderBookings() {
@@ -147,7 +187,7 @@ function switchView(view) {
   document.querySelectorAll('.view').forEach(x => x.classList.remove('active'));
   document.getElementById(`${view}View`).classList.add('active');
   document.querySelectorAll('.nav-item').forEach(x => x.classList.toggle('active', x.dataset.view === view));
-  document.getElementById('pageTitle').textContent = { dashboard:'Boshqaruv', equipment:'Jihozlar', bookings:'Bandlovlar', certificate:'Sertifikat' }[view];
+  document.getElementById('pageTitle').textContent = { dashboard:'Boshqaruv', equipment:'Jihozlar', bookings:'Bandlovlar', certificate:'Sertifikat', userManagement:'Rollar va audit' }[view];
 }
 
 document.querySelectorAll('.nav-item').forEach(button => button.addEventListener('click', () => switchView(button.dataset.view)));
@@ -161,7 +201,6 @@ function applySession() {
         const data = await response.json();
         state.user = data.user;
         state.role = data.user.id;
-        localStorage.setItem('labreserve-session', JSON.stringify(data.user));
         applySession();
       })
       .catch(() => {
@@ -191,14 +230,15 @@ document.querySelectorAll('[data-auth-tab]').forEach(button => {
     document.getElementById(button.dataset.authTab === 'register' ? 'registerForm' : 'loginForm').classList.add('active');
   });
 
-  document.getElementById('googleLoginBtn').addEventListener('click', () => {
-    window.location.assign('/api/auth/google');
-  });
+});
+
+document.getElementById('googleLoginBtn').addEventListener('click', () => {
+  window.location.assign('/api/auth/google');
 });
 
 document.querySelectorAll('[data-demo]').forEach(button => {
   button.addEventListener('click', () => {
-    const logins = { student:['student','student123'], lab:['lab','lab123'], head:['head','head123'] };
+    const logins = { student:['student','Sardor!Lab2026'], lab:['lab','Laborant!2026'], head:['head','Kafedra!2026'] };
     const [username, password] = logins[button.dataset.demo];
     document.getElementById('loginUsername').value = username;
     document.getElementById('loginPassword').value = password;
@@ -227,14 +267,13 @@ document.getElementById('loginForm').addEventListener('submit', async event => {
     }
 
     const data = totpCode
-      ? await api(`/api/auth/login?totpCode=${encodeURIComponent(totpCode)}`, {
+      ? await api('/api/auth/login', {
           method: 'POST',
-          body: JSON.stringify({ username, password })
+          body: JSON.stringify({ username, password, totpCode })
         })
       : firstData;
     state.user = data.user;
     state.role = data.user.id;
-    localStorage.setItem('labreserve-session', JSON.stringify(data.user));
     applySession();
   } catch (error) {
     showToast(error.message);
@@ -250,6 +289,7 @@ document.getElementById('registerForm').addEventListener('submit', async event =
         fullName: document.getElementById('registerFullName').value,
         username: document.getElementById('registerUsername').value,
         password: document.getElementById('registerPassword').value,
+        email: document.getElementById('registerEmail').value,
         role: 0
       })
     });
@@ -261,23 +301,14 @@ document.getElementById('registerForm').addEventListener('submit', async event =
 });
 
 document.getElementById('passwordResetBtn').addEventListener('click', async () => {
-  const username = prompt('Parol tiklanadigan login:');
-  if (!username) return;
+  const email = prompt('Hisobingizga bog‘langan email manzili:');
+  if (!email) return;
   try {
     const data = await api('/api/auth/password/reset-request', {
       method: 'POST',
-      body: JSON.stringify({ username })
+      body: JSON.stringify({ email })
     });
     showToast(data.message);
-    if (!data.resetToken) return;
-
-    const newPassword = prompt('Yangi parolni kiriting (kamida 8 belgi):');
-    if (!newPassword) return;
-    await api('/api/auth/password/reset-confirm', {
-      method: 'POST',
-      body: JSON.stringify({ token: data.resetToken, newPassword })
-    });
-    showToast('Parol tiklandi');
   } catch (error) {
     showToast(error.message);
   }
@@ -289,18 +320,46 @@ document.getElementById('setup2faBtn').addEventListener('click', async () => {
     alert(`Authenticator ilovasiga qo‘shing:\nSecret: ${setup.secret}\n\nQR uchun otpauth URI:\n${setup.otpauthUri}`);
     const code = prompt('Authenticator ilovasidagi 6 raqamli kod:');
     if (!code) return;
-    await api('/api/auth/2fa/verify', {
+    const verified = await api('/api/auth/2fa/verify', {
       method: 'POST',
       body: JSON.stringify({ code })
     });
+    alert(`Zaxira kodlari (faqat bir marta ko‘rsatiladi):\n\n${verified.backupCodes.join('\n')}`);
     showToast('TOTP 2FA yoqildi');
   } catch (error) {
     showToast(error.message);
   }
 });
 
+document.getElementById('logoutAllBtn').addEventListener('click', async () => {
+  try {
+    await api('/api/auth/logout-all', { method:'POST', body:'{}' });
+  } catch (error) {
+    showToast(error.message);
+  }
+  state.role = null;
+  state.user = null;
+  applySession();
+});
+
+document.getElementById('userRoleTable').addEventListener('click', async event => {
+  const button = event.target.closest('[data-role-save]');
+  if (!button) return;
+  const userId = button.dataset.roleSave;
+  const role = document.querySelector(`[data-role-select="${CSS.escape(userId)}"]`).value;
+  try {
+    await api(`/api/users/${encodeURIComponent(userId)}/role`, {
+      method:'PUT',
+      body:JSON.stringify({ role })
+    });
+    showToast('Rol yangilandi');
+    await loadData();
+  } catch (error) {
+    showToast(error.message);
+  }
+});
+
 document.getElementById('logoutBtn').addEventListener('click', () => {
-  localStorage.removeItem('labreserve-session');
   fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
   state.role = null;
   state.user = null;
@@ -369,5 +428,23 @@ if (oauthParams.has('oauth_error')) {
 }
 if (oauthParams.has('oauth')) {
   window.history.replaceState({}, document.title, '/');
+}
+const hashParams = new URLSearchParams(window.location.hash.slice(1));
+const verificationToken = hashParams.get('verify_email');
+const resetToken = hashParams.get('reset_token');
+window.history.replaceState({}, document.title, '/');
+if (verificationToken) {
+  api('/api/auth/email/verify', { method:'POST', body:JSON.stringify({ token:verificationToken }) })
+    .then(result => showToast(result.message))
+    .catch(error => showToast(error.message));
+}
+if (resetToken) {
+  const newPassword = prompt('Yangi parol (kamida 10 belgi):');
+  if (newPassword) {
+    api('/api/auth/password/reset-confirm', {
+      method:'POST',
+      body:JSON.stringify({ token:resetToken, newPassword })
+    }).then(result => showToast(result.message)).catch(error => showToast(error.message));
+  }
 }
 applySession();

@@ -5,6 +5,7 @@ namespace LaboratoryBooking.Services;
 public sealed class InMemoryStore
 {
     private readonly object _sync = new();
+    private readonly SecurityDatabase _securityDatabase;
 
     public Dictionary<string, User> Users { get; } = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -12,24 +13,30 @@ public sealed class InMemoryStore
         {
             Id = "student-1",
             Username = "student",
+            Email = "student@example.edu",
+            EmailVerified = true,
             FullName = "JONIMQULOV SARDOR SANJAR O‘G‘LI",
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword("student123", workFactor: 12),
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Sardor!Lab2026", workFactor: 12),
             Role = UserRole.Student
         },
         ["lab-1"] = new User
         {
             Id = "lab-1",
             Username = "lab",
+            Email = "lab@example.edu",
+            EmailVerified = true,
             FullName = "Laborant",
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword("lab123", workFactor: 12),
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Laborant!2026", workFactor: 12),
             Role = UserRole.LabAssistant
         },
         ["head-1"] = new User
         {
             Id = "head-1",
             Username = "head",
+            Email = "head@example.edu",
+            EmailVerified = true,
             FullName = "Kafedra mudiri",
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword("head123", workFactor: 12),
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Kafedra!2026", workFactor: 12),
             Role = UserRole.DepartmentHead
         }
     };
@@ -72,6 +79,19 @@ public sealed class InMemoryStore
     };
 
     public Dictionary<Guid, Booking> Bookings { get; } = new();
+
+    public InMemoryStore(SecurityDatabase securityDatabase)
+    {
+        _securityDatabase = securityDatabase;
+        securityDatabase.SeedUsersIfEmpty(Users.Values);
+        Users.Clear();
+        foreach (var user in securityDatabase.LoadUsers())
+        {
+            Users[user.Id] = user;
+        }
+    }
+
+    public void SaveUser(User user) => _securityDatabase.SaveUser(user);
 
     public T Read<T>(Func<T> read)
     {

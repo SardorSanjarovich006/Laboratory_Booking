@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("LaboratoryBooking")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+b90846bb1372442f93a0e5cccbee52d70a6d71f7")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+2155deb18863883c5da2ab95c003153ce015a103")]
 [assembly: System.Reflection.AssemblyProductAttribute("LaboratoryBooking")]
 [assembly: System.Reflection.AssemblyTitleAttribute("LaboratoryBooking")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

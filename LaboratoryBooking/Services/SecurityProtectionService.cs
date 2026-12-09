@@ -1,90 +1,83 @@
-using System.Collections.Concurrent;
-using System.Security.Cryptography;
-
 namespace LaboratoryBooking.Services;
 
 public sealed class SecurityProtectionService
 {
-    private readonly ConcurrentDictionary<string, LoginFailureState> _failures = new();
-    private readonly ConcurrentDictionary<string, PasswordResetState> _resetTokens = new();
+    private static readonly TimeSpan FailureWindow = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan LockDuration = TimeSpan.FromMinutes(15);
+    private const int FailureLimit = 5;
+
+    private readonly Dictionary<string, LoginFailureState> _failures = new();
+    private readonly object _sync = new();
 
     public bool IsLocked(string key)
     {
-        if (!_failures.TryGetValue(key, out var state))
+        lock (_sync)
         {
+            if (!_failures.TryGetValue(key, out var state))
+            {
+                return false;
+            }
+
+            var now = DateTimeOffset.UtcNow;
+            if (state.LockedUntil > now)
+            {
+                return true;
+            }
+
+            if (state.Count >= FailureLimit)
+            {
+                _failures.Remove(key);
+            }
+
             return false;
         }
-
-        if (state.LockedUntil > DateTimeOffset.UtcNow)
-        {
-            return true;
-        }
-
-        _failures.TryRemove(key, out _);
-        return false;
     }
 
     public TimeSpan RemainingLock(string key)
     {
-        if (_failures.TryGetValue(key, out var state)
-            && state.LockedUntil > DateTimeOffset.UtcNow)
+        lock (_sync)
         {
-            return state.LockedUntil - DateTimeOffset.UtcNow;
+            if (_failures.TryGetValue(key, out var state)
+                && state.LockedUntil > DateTimeOffset.UtcNow)
+            {
+                return state.LockedUntil - DateTimeOffset.UtcNow;
+            }
+
+            return TimeSpan.Zero;
         }
-        return TimeSpan.Zero;
     }
 
     public void RegisterFailure(string key)
     {
         var now = DateTimeOffset.UtcNow;
-        _failures.AddOrUpdate(
-            key,
-            _ => new LoginFailureState(1, now, now),
-            (_, state) =>
-            {
-                if (state.LockedUntil > now)
-                {
-                    return state;
-                }
-
-                var count = state.Count + 1;
-                var lockedUntil = count >= 5
-                    ? now.AddMinutes(15)
-                    : now;
-                return new LoginFailureState(count, lockedUntil, now);
-            });
-    }
-
-    public void ResetFailures(string key) => _failures.TryRemove(key, out _);
-
-    public PasswordResetState CreateResetToken(string userId)
-    {
-        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        var reset = new PasswordResetState(userId, token, DateTimeOffset.UtcNow.AddMinutes(20));
-        _resetTokens[token] = reset;
-        return reset;
-    }
-
-    public bool TryConsumeResetToken(string token, out PasswordResetState? reset)
-    {
-        if (_resetTokens.TryRemove(token, out var state)
-            && state.ExpiresAt > DateTimeOffset.UtcNow)
+        lock (_sync)
         {
-            reset = state;
-            return true;
-        }
+            if (_failures.TryGetValue(key, out var state)
+                && state.LockedUntil > now)
+            {
+                return;
+            }
 
-        reset = null;
-        return false;
+            var resetWindow = state is null
+                || state.Count >= FailureLimit
+                || now - state.WindowStartedAt >= FailureWindow;
+            var windowStartedAt = resetWindow ? now : state!.WindowStartedAt;
+            var count = resetWindow ? 1 : state!.Count + 1;
+            var lockedUntil = count >= FailureLimit ? now.Add(LockDuration) : DateTimeOffset.MinValue;
+            _failures[key] = new LoginFailureState(count, windowStartedAt, lockedUntil);
+        }
+    }
+
+    public void ResetFailures(string key)
+    {
+        lock (_sync)
+        {
+            _failures.Remove(key);
+        }
     }
 }
 
 public sealed record LoginFailureState(
     int Count,
-    DateTimeOffset LockedUntil,
-    DateTimeOffset LastFailureAt);
-
-public sealed record PasswordResetState(
-    string UserId,
-    string Token,
-    DateTimeOffset ExpiresAt);
+    DateTimeOffset WindowStartedAt,
+    DateTimeOffset LockedUntil);

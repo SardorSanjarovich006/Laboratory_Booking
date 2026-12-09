@@ -14,16 +14,19 @@ Barcha himoyalangan so‘rovlar login orqali berilgan server sessiya cookie’si
 
 Frontendda login ekrani ochiladi. Demo hisoblar:
 
-- Talaba: `student` / `student123`
-- Laborant: `lab` / `lab123`
-- Kafedra mudiri: `head` / `head123`
+- Talaba: `student` / `Sardor!Lab2026`
+- Laborant: `lab` / `Laborant!2026`
+- Kafedra mudiri: `head` / `Kafedra!2026`
 
 Yangi foydalanuvchilar faqat Talaba rolida ro‘yxatdan o‘tishi mumkin.
 
-Parollar bcrypt algoritmi bilan saqlanadi (bcrypt work factor: 12). API:
+Parollar BCrypt work factor 12 bilan hash qilinadi va SQLite `Users.PasswordHash` ustunida saqlanadi. Email unikaldir; lokal email tasdiqlanmaguncha Google hisobiga bog‘lanmaydi. API:
 
 - `POST /api/auth/register`
 - `POST /api/auth/login`
+- `POST /api/auth/email/verify`
+
+Parol kamida 10 belgi bo‘lishi va keng tarqalgan parollar ro‘yxatida bo‘lmasligi kerak. SQLite fayli `data/laboratory-booking.db`da yaratiladi.
 
 ## ABAC: xavfsizlik instruktaji
 
@@ -48,31 +51,31 @@ $env:GoogleOAuth__ClientSecret = "<GOOGLE_CLIENT_SECRET>"
 dotnet run --urls http://localhost:5090
 ```
 
-Oqim Authorization Code + PKCE (S256), tasodifiy `state` va `nonce`, Google JWKS orqali imzo tekshiruvi hamda issuer, audience, lifetime va nonce tekshiruvini ishlatadi.
+Oqim Authorization Code + PKCE (S256), `openid email profile` scope, bir martalik `state` va `nonce`, Google JWKS imzosi, RS256 algoritmi, issuer, audience, lifetime va `email_verified` tekshiruvini ishlatadi. Faqat tasdiqlangan Google email mavjud hisobga ulanadi; lokal email ham avval tasdiqlangan bo‘lishi shart.
 
 ## Brute-force, 2FA va parolni tiklash
 
-- 5 marta noto‘g‘ri login urinishidan keyin hisob/IP kombinatsiyasi 15 daqiqaga bloklanadi.
+- 15 daqiqa ichida 5 marta noto‘g‘ri login urinishidan keyin IP va normallashtirilgan login kombinatsiyasi 15 daqiqaga bloklanadi; beshinchi urinishning javobi `429` bo‘ladi.
 - TOTP 2FA:
   - `POST /api/auth/2fa/setup`
   - `POST /api/auth/2fa/verify`
   - `POST /api/auth/2fa/disable`
-- Login TOTP uchun `totpCode` query parametri bilan yuborilishi mumkin:
-  `POST /api/auth/login?totpCode=123456`
+- Login TOTP uchun kodni request body’dagi `totpCode` maydonida yuboradi; kod URL yoki loglarda ko‘rinmaydi.
+- 2FA yoqilganda bir martalik 10 ta zaxira kod ko‘rsatiladi. Ularning SHA-256 hash’lari saqlanadi; ishlatilgan kod qayta qabul qilinmaydi.
 - Parolni tiklash:
   - `POST /api/auth/password/reset-request`
   - `POST /api/auth/password/reset-confirm`
 
-Demo rejimida reset token javobda qaytariladi (`DemoPasswordReset=true`). Production uchun reset tokenni HTTP javobda qaytarmasdan emailga yuborish va `DemoPasswordReset=false` o‘rnatish kerak.
+Reset so‘rovi email mavjudligini oshkor qilmaydi. Token tasodifiy, bir martalik, SQLite’da faqat SHA-256 hash ko‘rinishida saqlanadi va 15 daqiqada tugaydi. Yangi parol ham parol siyosatidan o‘tadi.
 
 ## Xavfsiz sessiya
 
 - Cookie: `LabReserve.Session`
-- `HttpOnly`, `Secure`, `SameSite=Strict`
+- `HttpOnly`, `Secure`, `SameSite=Lax`
 - Sessiya identifikatori tasodifiy 32 bayt token; foydalanuvchi ID’si cookie ichida saqlanmaydi.
-- Muddati 8 soat; `/api/auth/me` muddati tugagan yoki bekor qilingan tokenni rad etadi.
+- Mutlaq muddat 8 soat; 30 daqiqa harakatsizlikdan keyin ham sessiya tugaydi.
 - Har muvaffaqiyatli login yoki Google callbackida eski sessiya bekor qilinib, yangi sessiya ID bilan almashtiriladi.
-- `/api/auth/logout` server sessiyasini bekor qiladi va cookie’ni o‘chiradi.
+- `/api/auth/logout` bitta sessiyani, `/api/auth/logout-all` barcha qurilmalardagi sessiyalarni bekor qiladi.
 
 ## Ruxsatlar matritsasi
 
@@ -87,6 +90,7 @@ Demo rejimida reset token javobda qaytariladi (`DemoPasswordReset=true`). Produc
 | Bandlovni tasdiqlash/rad etish | Yo‘q | Yo‘q | Ha |
 | Jihozni berish/qaytarishni tasdiqlash | Yo‘q | Ha | Yo‘q |
 | Bandlovni bekor qilish | Faqat o‘zini | Yo‘q | Ha |
+| Rollarni boshqarish va audit jurnalini ko‘rish | Yo‘q | Yo‘q | Ha |
 
 Barcha himoyalangan endpointlar serverdagi cookie sessiyasini tekshiradi. `X-User-Id` sarlavhasi ruxsat beruvchi sifatida ishlatilmaydi.
 
@@ -95,6 +99,28 @@ Obyekt darajasidagi tekshiruv:
 - Talaba faqat o‘z `StudentId` bandlovlari va sertifikatini ko‘ra oladi/bekor qila oladi.
 - Bandlov holatlari mumkin bo‘lgan ketma-ketlikda o‘zgaradi: `Pending -> Approved -> CheckedOut -> Completed`.
 - `Pending` bandlov kafedra mudiri tomonidan `Rejected` qilinishi mumkin.
+- Kafedra mudiri o‘z rolini o‘zgartira olmaydi; oxirgi mudir rolini olib tashlash ham taqiqlanadi.
+
+Har bir rol/obyekt qoidasi serverda tekshiriladi. Himoyalangan endpointlarda `X-User-Id` e’tiborga olinmaydi.
+
+## Audit va maxfiy sozlamalar
+
+Kirish, muvaffaqiyatsiz urinish, logout, rol o‘zgarishi va ruxsat rad etilishi SQLite `AuditEvents` jadvaliga vaqt, foydalanuvchi, IP, amal va natija bilan yoziladi. Audit jadvaliga parol, sessiya/reset tokeni yoki OAuth secret kiritilmaydi.
+
+Maxfiy qiymatlarni `LaboratoryBooking/.env` fayliga yozing; u `.gitignore`da. `.env.example` faqat bo‘sh namunadir:
+
+```text
+GoogleOAuth__ClientId=...
+GoogleOAuth__ClientSecret=...
+Smtp__Host=...
+Smtp__Port=587
+Smtp__Username=...
+Smtp__Password=...
+Smtp__From=...
+App__PublicBaseUrl=https://your-host
+```
+
+Google OAuth uchun Google Cloud’dagi redirect URI `https://your-host/api/auth/google/callback` bilan mos bo‘lishi kerak. Parol tiklash va email tasdiqlash ishlashi uchun SMTP sozlamalari shart.
 
 ## Ishga tushirish
 
@@ -121,12 +147,12 @@ shartlari majburiy. Sertifikat muddati o‘tgan bo‘lsa, jihoz bandlash/olish s
 1. `GET /api/users`
 2. `GET /api/equipment`
 3. `POST /api/bookings?equipmentId=1`
-4. `PATCH /api/bookings/{id}/approve` (`X-User-Id: head-1`)
-5. `PATCH /api/bookings/{id}/check-out` (`X-User-Id: lab-1`)
-6. `PATCH /api/bookings/{id}/complete` (`X-User-Id: lab-1`)
+4. `PATCH /api/bookings/{id}/approve` (kafedra mudiri sessiyasi)
+5. `PATCH /api/bookings/{id}/check-out` (laborant sessiyasi)
+6. `PATCH /api/bookings/{id}/complete` (laborant sessiyasi)
 
 ## Sertifikatni sinovdan o‘tkazish
 
 - Muddati tugatish: `POST /api/students/student-1/certificate/expire`
 - Yangilash: `POST /api/students/student-1/certificate/renew`
-- Ikkala so‘rov uchun `X-User-Id: lab-1` yoki `head-1` sarlavhasini ishlating.
+- Ikkala so‘rovni laborant yoki kafedra mudiri sessiyasida yuboring.

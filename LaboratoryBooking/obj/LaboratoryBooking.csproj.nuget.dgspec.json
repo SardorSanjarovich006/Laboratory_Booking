@@ -61,6 +61,10 @@
               "target": "Package",
               "version": "[10.0.15, )"
             },
+            "Microsoft.Data.Sqlite": {
+              "target": "Package",
+              "version": "[10.0.16, )"
+            },
             "Microsoft.IdentityModel.Protocols.OpenIdConnect": {
               "target": "Package",
               "version": "[8.25.0, )"

@@ -35,6 +35,10 @@
         <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/><path d="M8.5 12 7 21l5-3 5 3-1.5-9"/></svg>
         Sertifikat
       </button>
+      <button class="nav-item" data-view="userManagement" id="userManagementNav" style="display:none">
+        <svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM20 8v6M23 11h-6"/></svg>
+        Foydalanuvchilar
+      </button>
     </nav>
 
     <div class="sidebar-bottom">
@@ -47,6 +51,7 @@
         </div>
       </div>
       <button class="logout-button" id="logoutBtn">Chiqish</button>
+      <button class="logout-button" id="logoutAllBtn">Barcha qurilmalardan chiqish</button>
       <button class="logout-button" id="setup2faBtn">TOTP 2FA sozlash</button>
     </div>
   </aside>
@@ -159,6 +164,27 @@
         <div class="certificate-actions" id="certificateActions"></div>
       </div>
     </section>
+
+    <section id="userManagementView" class="view">
+      <div class="panel">
+        <div class="panel-header"><div><h2>Foydalanuvchilar va rollar</h2><p>Rollarni tayinlash va olib tashlash</p></div></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Foydalanuvchi</th><th>Hozirgi rol</th><th>Yangi rol</th><th>Amal</th></tr></thead>
+            <tbody id="userRoleTable"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="panel audit-panel">
+        <div class="panel-header"><div><h2>Xavfsizlik auditi</h2><p>Kirish va ruxsat hodisalari</p></div></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Vaqt</th><th>Foydalanuvchi</th><th>IP</th><th>Amal</th><th>Natija</th></tr></thead>
+            <tbody id="auditTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   </main>
 
   <div class="modal-backdrop" id="bookingModal">
@@ -217,8 +243,9 @@
 
       <form id="registerForm" class="auth-form">
         <label>F.I.Sh <input id="registerFullName" autocomplete="name" required></label>
+        <label>Email <input id="registerEmail" type="email" autocomplete="email" required></label>
         <label>Login <input id="registerUsername" autocomplete="username" minlength="3" required></label>
-        <label>Parol <input id="registerPassword" type="password" autocomplete="new-password" minlength="8" required></label>
+        <label>Parol <input id="registerPassword" type="password" autocomplete="new-password" minlength="10" required></label>
         <button type="submit" class="primary-button auth-submit">Ro‘yxatdan o‘tish</button>
       </form>
     </div>

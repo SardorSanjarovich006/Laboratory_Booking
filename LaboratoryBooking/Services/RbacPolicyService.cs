@@ -8,6 +8,8 @@ public enum Permission
     ViewUsers,
     ViewCertificates,
     ViewOwnCertificate,
+    ViewAudit,
+    ManageRoles,
     RenewCertificate,
     CreateBooking,
     ViewBookings,
@@ -26,6 +28,8 @@ public sealed class RbacPolicyService
         {
             (_, Permission.ViewEquipment) => true,
             (UserRole.DepartmentHead, Permission.ViewUsers) => true,
+            (UserRole.DepartmentHead, Permission.ViewAudit) => true,
+            (UserRole.DepartmentHead, Permission.ManageRoles) => true,
             (UserRole.DepartmentHead or UserRole.LabAssistant, Permission.ViewCertificates) => true,
             (UserRole.Student, Permission.ViewOwnCertificate) => true,
             (UserRole.DepartmentHead or UserRole.LabAssistant, Permission.RenewCertificate) => true,

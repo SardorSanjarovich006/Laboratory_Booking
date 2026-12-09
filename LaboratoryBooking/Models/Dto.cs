@@ -10,17 +10,17 @@ public sealed record RegisterRequest(
     string Username,
     string Password,
     string FullName,
-    UserRole Role);
+    UserRole Role,
+    string Email);
 
-public sealed record LoginRequest(string Username, string Password);
+public sealed record LoginRequest(string Username, string Password, string? TotpCode = null);
 
 public sealed record TotpVerifyRequest(string Code);
 
-public sealed record PasswordResetRequest(string Username);
+public sealed record PasswordResetRequest(string Email);
 
 public sealed record PasswordResetConfirmRequest(string Token, string NewPassword);
 
-public sealed record PasswordResetState(
-    string UserId,
-    string Token,
-    DateTimeOffset ExpiresAt);
+public sealed record EmailVerificationRequest(string Token);
+
+public sealed record UpdateUserRoleRequest(UserRole Role);
