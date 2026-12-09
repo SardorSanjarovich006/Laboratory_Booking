@@ -23,9 +23,13 @@ public sealed class User
     public required string Username { get; init; }
     public required string FullName { get; init; }
     public required string PasswordHash { get; set; }
-    public required UserRole Role { get; init; }
+    public required UserRole Role { get; set; }
+    public string? Email { get; set; }
+    public bool EmailVerified { get; set; }
+    public string? GoogleSubject { get; set; }
     public string? TotpSecret { get; set; }
     public bool IsTotpEnabled { get; set; }
+    public List<string> BackupCodeHashes { get; set; } = [];
 }
 
 public sealed class Equipment

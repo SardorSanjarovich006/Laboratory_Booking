@@ -1,4 +1,4 @@
-using LaboratoryBooking.Models;
+﻿using LaboratoryBooking.Models;
 using LaboratoryBooking.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Protocols;
@@ -7,6 +7,7 @@ using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using System.Text.Json;
 using OtpNet;
+using System.Net.Mail;
 
 namespace LaboratoryBooking.Controllers;
 
@@ -20,6 +21,10 @@ public sealed class AuthController : ControllerBase
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly SecurityProtectionService _security;
     private readonly SessionService _sessions;
+    private readonly SecurityAuditService _audit;
+    private readonly OneTimeTokenService _tokens;
+    private readonly PasswordPolicyService _passwordPolicy;
+    private readonly EmailDeliveryService _emailDelivery;
 
     public AuthController(
         InMemoryStore store,
@@ -27,7 +32,11 @@ public sealed class AuthController : ControllerBase
         IConfiguration configuration,
         IHttpClientFactory httpClientFactory,
         SecurityProtectionService security,
-        SessionService sessions)
+        SessionService sessions,
+        SecurityAuditService audit,
+        OneTimeTokenService tokens,
+        PasswordPolicyService passwordPolicy,
+        EmailDeliveryService emailDelivery)
     {
         _store = store;
         _oauthState = oauthState;
@@ -35,21 +44,42 @@ public sealed class AuthController : ControllerBase
         _httpClientFactory = httpClientFactory;
         _security = security;
         _sessions = sessions;
+        _audit = audit;
+        _tokens = tokens;
+        _passwordPolicy = passwordPolicy;
+        _emailDelivery = emailDelivery;
+    }
+
+    private string GoogleCallbackUri() =>
+        $"{(_configuration["App:PublicBaseUrl"] ?? $"{Request.Scheme}://{Request.Host}").TrimEnd('/')}/api/auth/google/callback";
+
+    private IActionResult LoginLocked(string failureKey)
+    {
+        var remaining = _security.RemainingLock(failureKey);
+        Response.Headers.RetryAfter = $"{Math.Ceiling(remaining.TotalSeconds)}";
+        _audit.Record(HttpContext, null, "auth.login", "locked");
+        return StatusCode(429, new
+        {
+            message = "Ko‘p muvaffaqiyatsiz urinishlar. 15 daqiqadan keyin qayta urinib ko‘ring.",
+            retryAfterSeconds = Math.Ceiling(remaining.TotalSeconds)
+        });
     }
 
     [HttpPost("register")]
-    public IActionResult Register([FromBody] RegisterRequest request)
+    public async Task<IActionResult> Register([FromBody] RegisterRequest request, CancellationToken cancellationToken)
     {
         if (request.Role != UserRole.Student)
         {
+            _audit.Record(HttpContext, null, "account.register", "denied", "attempted privileged role");
             return StatusCode(403, new { message = "Ro‘yxatdan faqat talaba sifatida o‘tish mumkin." });
         }
 
         if (string.IsNullOrWhiteSpace(request.Username)
             || string.IsNullOrWhiteSpace(request.Password)
-            || string.IsNullOrWhiteSpace(request.FullName))
+            || string.IsNullOrWhiteSpace(request.FullName)
+            || string.IsNullOrWhiteSpace(request.Email))
         {
-            return BadRequest(new { message = "Login, parol va ism-familiyani kiriting." });
+            return BadRequest(new { message = "Login, email, parol va ism-familiyani kiriting." });
         }
 
         if (request.Username.Trim().Length < 3)
@@ -57,30 +87,45 @@ public sealed class AuthController : ControllerBase
             return BadRequest(new { message = "Login kamida 3 ta belgidan iborat bo‘lishi kerak." });
         }
 
-        if (request.Password.Length < 8)
+        var passwordCheck = _passwordPolicy.Validate(request.Password);
+        if (!passwordCheck.Valid)
         {
-            return BadRequest(new { message = "Parol kamida 8 ta belgidan iborat bo‘lishi kerak." });
+            return BadRequest(new { message = passwordCheck.Error });
+        }
+
+        try
+        {
+            _ = new MailAddress(request.Email.Trim());
+        }
+        catch (FormatException)
+        {
+            return BadRequest(new { message = "Email manzili noto‘g‘ri." });
         }
 
         User? created = null;
         var response = _store.WriteAuth(() =>
         {
             var username = request.Username.Trim();
-            if (_store.Users.Values.Any(x => x.Username.Equals(username, StringComparison.OrdinalIgnoreCase)))
+            var email = request.Email.Trim();
+            if (_store.Users.Values.Any(x =>
+                x.Username.Equals(username, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(x.Email, email, StringComparison.OrdinalIgnoreCase)))
             {
-                return (Conflict: true, Message: "Bu login band.");
+                return (Conflict: true, Message: "Bu login yoki email band.");
             }
 
             created = new User
             {
                 Id = $"student-{Guid.NewGuid():N}",
                 Username = username,
+                Email = email,
                 FullName = request.FullName.Trim(),
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password, workFactor: 12),
                 Role = UserRole.Student
             };
 
             _store.Users[created.Id] = created;
+            _store.SaveUser(created);
             _store.Certificates[created.Id] = new SafetyCertificate
             {
                 StudentId = created.Id,
@@ -95,12 +140,18 @@ public sealed class AuthController : ControllerBase
 
         if (response.Conflict)
         {
+            _audit.Record(HttpContext, null, "account.register", "denied", "duplicate account identifier");
             return Conflict(new { message = response.Message });
         }
 
+        _audit.Record(HttpContext, created!.Id, "account.register", "success");
+        var verificationLink = await CreateAndSendEmailVerificationAsync(created, cancellationToken);
+
         return Ok(new
         {
-            message = response.Message,
+            message = verificationLink
+                ? "Ro‘yxatdan o‘tildi. Email manzilingizni tasdiqlash uchun xat yuborildi."
+                : "Ro‘yxatdan o‘tildi. Emailni tasdiqlash uchun SMTP sozlamalari talab qilinadi.",
             user = new
             {
                 created!.Id,
@@ -112,23 +163,17 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPost("login")]
-    public IActionResult Login([FromBody] LoginRequest request, [FromQuery] string? totpCode)
+    public IActionResult Login([FromBody] LoginRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrWhiteSpace(request.Password))
         {
             return BadRequest(new { message = "Login va parolni kiriting." });
         }
 
-        var failureKey = $"{HttpContext.Connection.RemoteIpAddress}:{request.Username.Trim()}";
+        var failureKey = $"{HttpContext.Connection.RemoteIpAddress}:{request.Username.Trim().ToUpperInvariant()}";
         if (_security.IsLocked(failureKey))
         {
-            var remaining = _security.RemainingLock(failureKey);
-            Response.Headers.RetryAfter = $"{Math.Ceiling(remaining.TotalSeconds)}";
-            return StatusCode(429, new
-            {
-                message = "Ko‘p muvaffaqiyatsiz urinishlar. 15 daqiqadan keyin qayta urinib ko‘ring.",
-                retryAfterSeconds = Math.Ceiling(remaining.TotalSeconds)
-            });
+            return LoginLocked(failureKey);
         }
 
         var user = _store.Read(() => _store.Users.Values.FirstOrDefault(x =>
@@ -137,13 +182,19 @@ public sealed class AuthController : ControllerBase
         if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
         {
             _security.RegisterFailure(failureKey);
+            _audit.Record(HttpContext, user?.Id, "auth.login", "failure", $"username={request.Username.Trim()}");
+            if (_security.IsLocked(failureKey))
+            {
+                return LoginLocked(failureKey);
+            }
             return Unauthorized(new { message = "Login yoki parol noto‘g‘ri." });
         }
 
         if (user.IsTotpEnabled)
         {
-            if (string.IsNullOrWhiteSpace(totpCode))
+            if (string.IsNullOrWhiteSpace(request.TotpCode))
             {
+                _audit.Record(HttpContext, user.Id, "auth.login", "mfa_required");
                 return StatusCode(401, new
                 {
                     mfaRequired = true,
@@ -152,25 +203,35 @@ public sealed class AuthController : ControllerBase
             }
 
             var totp = new Totp(Base32Encoding.ToBytes(user.TotpSecret!));
-            if (!totp.VerifyTotp(totpCode, out _, new VerificationWindow(previous: 1, future: 1)))
+            if (!totp.VerifyTotp(request.TotpCode, out _, new VerificationWindow(previous: 1, future: 1)))
             {
-                _security.RegisterFailure(failureKey);
-                return Unauthorized(new
+                if (!TryConsumeBackupCode(user, request.TotpCode))
                 {
-                    mfaRequired = true,
-                    message = "TOTP kod noto‘g‘ri."
-                });
+                    _security.RegisterFailure(failureKey);
+                    _audit.Record(HttpContext, user.Id, "auth.login", "failure", "second factor rejected");
+                    if (_security.IsLocked(failureKey))
+                    {
+                        return LoginLocked(failureKey);
+                    }
+                    return Unauthorized(new
+                    {
+                        mfaRequired = true,
+                        message = "TOTP yoki zaxira kodi noto‘g‘ri."
+                    });
+                }
+                _store.SaveUser(user);
             }
         }
 
         _security.ResetFailures(failureKey);
         Request.Cookies.TryGetValue("LabReserve.Session", out var oldSessionId);
         _sessions.TryRotate(oldSessionId, user.Id, out var session);
+        _audit.Record(HttpContext, user.Id, "auth.login", "success");
         Response.Cookies.Append("LabReserve.Session", session.Id, new CookieOptions
         {
             HttpOnly = true,
             Secure = true,
-            SameSite = SameSiteMode.Strict,
+            SameSite = SameSiteMode.Lax,
             IsEssential = true,
             Expires = session.ExpiresAt
         });
@@ -201,6 +262,8 @@ public sealed class AuthController : ControllerBase
         var secret = Base32Encoding.ToString(secretBytes);
         user.TotpSecret = secret;
         user.IsTotpEnabled = false;
+        user.BackupCodeHashes = [];
+        _store.SaveUser(user);
 
         var issuer = Uri.EscapeDataString("LabReserve");
         var account = Uri.EscapeDataString(user.Username);
@@ -234,7 +297,19 @@ public sealed class AuthController : ControllerBase
         }
 
         user.IsTotpEnabled = true;
-        return Ok(new { message = "TOTP 2FA yoqildi.", enabled = true });
+        var backupCodes = Enumerable.Range(0, 10)
+            .Select(_ => GenerateBackupCode())
+            .ToArray();
+        user.BackupCodeHashes = backupCodes
+            .Select(HashBackupCode)
+            .ToList();
+        _store.SaveUser(user);
+        return Ok(new
+        {
+            message = "TOTP 2FA yoqildi. Zaxira kodlarini xavfsiz joyda saqlang; ular faqat bir marta ko‘rsatiladi.",
+            enabled = true,
+            backupCodes
+        });
     }
 
     [HttpPost("2fa/disable")]
@@ -259,51 +334,71 @@ public sealed class AuthController : ControllerBase
 
         user.IsTotpEnabled = false;
         user.TotpSecret = null;
+        user.BackupCodeHashes = [];
+        _store.SaveUser(user);
         return Ok(new { message = "TOTP 2FA o‘chirildi.", enabled = false });
     }
 
     [HttpPost("password/reset-request")]
-    public IActionResult PasswordResetRequest([FromBody] PasswordResetRequest request)
+    public async Task<IActionResult> PasswordResetRequest(
+        [FromBody] PasswordResetRequest request,
+        CancellationToken cancellationToken)
     {
+        if (!_emailDelivery.IsConfigured)
+        {
+            return StatusCode(503, new
+            {
+                message = "Parolni email orqali tiklash hozircha sozlanmagan. SMTP sozlamalarini kiriting."
+            });
+        }
+
         var user = _store.Read(() => _store.Users.Values.FirstOrDefault(x =>
-            x.Username.Equals(request.Username?.Trim() ?? "", StringComparison.OrdinalIgnoreCase)));
+            string.Equals(x.Email, request.Email?.Trim(), StringComparison.OrdinalIgnoreCase)));
 
         if (user is not null)
         {
-            var reset = _security.CreateResetToken(user.Id);
-            if (_configuration["DemoPasswordReset"] != "false")
+            var token = _tokens.CreatePasswordResetToken(user.Id);
+            var baseUrl = (_configuration["App:PublicBaseUrl"] ?? $"{Request.Scheme}://{Request.Host}").TrimEnd('/');
+            var resetLink = $"{baseUrl}/#reset_token={Uri.EscapeDataString(token)}";
+            try
             {
-                return Ok(new
-                {
-                    message = "Demo uchun tiklash tokeni yaratildi.",
-                    resetToken = reset.Token,
-                    expiresAt = reset.ExpiresAt
-                });
+                await _emailDelivery.SendAccountEmailAsync(
+                    user.Email!,
+                    "LabReserve parolni tiklash",
+                    $"Parolni tiklash uchun havola (15 daqiqa amal qiladi): {resetLink}\n\nAgar bu so‘rovni siz yubormagan bo‘lsangiz, xatni e’tiborsiz qoldiring.",
+                    cancellationToken);
+                _audit.Record(HttpContext, user.Id, "password.reset.request", "email_sent");
+            }
+            catch (SmtpException)
+            {
+                _audit.Record(HttpContext, user.Id, "password.reset.request", "delivery_failed");
             }
         }
 
         return Ok(new
         {
-            message = "Agar hisob mavjud bo‘lsa, parolni tiklash yo‘riqnomasi yuboriladi."
+            message = "Agar bu email hisobga tegishli bo‘lsa, parolni tiklash havolasi yuborildi."
         });
     }
 
     [HttpPost("password/reset-confirm")]
     public IActionResult PasswordResetConfirm([FromBody] PasswordResetConfirmRequest request)
     {
-        if (string.IsNullOrWhiteSpace(request.Token)
-            || string.IsNullOrWhiteSpace(request.NewPassword)
-            || request.NewPassword.Length < 8)
+        var passwordCheck = string.IsNullOrWhiteSpace(request.NewPassword)
+            ? (Valid: false, Error: "Yangi parolni kiriting.")
+            : _passwordPolicy.Validate(request.NewPassword);
+        if (string.IsNullOrWhiteSpace(request.Token) || !passwordCheck.Valid)
         {
-            return BadRequest(new { message = "Token va kamida 8 belgili yangi parol talab qilinadi." });
+            return BadRequest(new { message = passwordCheck.Error ?? "Tiklash tokenini kiriting." });
         }
 
-        if (!_security.TryConsumeResetToken(request.Token, out var reset) || reset is null)
+        var userId = _tokens.ConsumePasswordResetToken(request.Token);
+        if (userId is null)
         {
             return BadRequest(new { message = "Tiklash tokeni noto‘g‘ri yoki muddati tugagan." });
         }
 
-        var user = _store.Read(() => _store.Users.TryGetValue(reset.UserId, out var found) ? found : null);
+        var user = _store.Read(() => _store.Users.TryGetValue(userId, out var found) ? found : null);
         if (user is null)
         {
             return BadRequest(new { message = "Foydalanuvchi topilmadi." });
@@ -312,7 +407,58 @@ public sealed class AuthController : ControllerBase
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword, workFactor: 12);
         user.IsTotpEnabled = false;
         user.TotpSecret = null;
+        user.BackupCodeHashes = [];
+        _store.SaveUser(user);
+        _sessions.RevokeAllForUser(user.Id);
+        _audit.Record(HttpContext, user.Id, "password.reset.complete", "success");
         return Ok(new { message = "Parol muvaffaqiyatli tiklandi. TOTP 2FA qayta sozlanishi kerak." });
+    }
+
+    [HttpPost("email/verify")]
+    public IActionResult VerifyEmail([FromBody] EmailVerificationRequest request)
+    {
+        var userId = _tokens.ConsumeEmailVerificationToken(request.Token);
+        if (userId is null)
+        {
+            return BadRequest(new { message = "Email tasdiqlash tokeni noto‘g‘ri yoki muddati tugagan." });
+        }
+
+        var user = _store.Read(() => _store.Users.TryGetValue(userId, out var found) ? found : null);
+        if (user is null)
+        {
+            return BadRequest(new { message = "Hisob topilmadi." });
+        }
+
+        user.EmailVerified = true;
+        _store.SaveUser(user);
+        _audit.Record(HttpContext, user.Id, "email.verify", "success");
+        return Ok(new { message = "Email manzili tasdiqlandi." });
+    }
+
+    private async Task<bool> CreateAndSendEmailVerificationAsync(User user, CancellationToken cancellationToken)
+    {
+        if (!_emailDelivery.IsConfigured || string.IsNullOrWhiteSpace(user.Email))
+        {
+            return false;
+        }
+
+        var token = _tokens.CreateEmailVerificationToken(user.Id);
+        var baseUrl = (_configuration["App:PublicBaseUrl"] ?? $"{Request.Scheme}://{Request.Host}").TrimEnd('/');
+        var link = $"{baseUrl}/#verify_email={Uri.EscapeDataString(token)}";
+        try
+        {
+            await _emailDelivery.SendAccountEmailAsync(
+                user.Email,
+                "LabReserve email tasdiqlash",
+                $"Email manzilingizni tasdiqlash uchun havolaga o‘ting (30 daqiqa amal qiladi): {link}",
+                cancellationToken);
+            return true;
+        }
+        catch (SmtpException)
+        {
+            _audit.Record(HttpContext, user.Id, "email.verify.send", "delivery_failed");
+            return false;
+        }
     }
 
     private User? GetCookieUser()
@@ -321,9 +467,15 @@ public sealed class AuthController : ControllerBase
             || !_sessions.TryGet(sessionId, out var session)
             || session is null)
         {
+            _audit.Record(HttpContext, null, "authorization.authenticated_action", "denied");
             return null;
         }
-        return _store.Read(() => _store.Users.TryGetValue(session.UserId, out var found) ? found : null);
+        var user = _store.Read(() => _store.Users.TryGetValue(session.UserId, out var found) ? found : null);
+        if (user is null)
+        {
+            _audit.Record(HttpContext, null, "authorization.authenticated_action", "denied");
+        }
+        return user;
     }
 
     [HttpGet("google")]
@@ -339,14 +491,7 @@ public sealed class AuthController : ControllerBase
         }
 
         var pending = _oauthState.Create();
-        var callback = new UriBuilder(
-            Request.Scheme,
-            Request.Host.Host,
-            Request.Host.Port ?? (Request.Scheme == "https" ? 443 : 80),
-            "/api/auth/google/callback")
-        {
-            Scheme = Request.Scheme
-        }.Uri.ToString();
+        var callback = GoogleCallbackUri();
 
         var query = new Dictionary<string, string?>
         {
@@ -394,11 +539,7 @@ public sealed class AuthController : ControllerBase
             return Redirect("/?oauth_error=configuration");
         }
 
-        var callback = new UriBuilder(
-            Request.Scheme,
-            Request.Host.Host,
-            Request.Host.Port ?? (Request.Scheme == "https" ? 443 : 80),
-            "/api/auth/google/callback").Uri.ToString();
+        var callback = GoogleCallbackUri();
 
         var httpClient = _httpClientFactory.CreateClient();
         using var tokenResponse = await httpClient.PostAsync(
@@ -444,11 +585,13 @@ public sealed class AuthController : ControllerBase
             {
                 ValidIssuer = "https://accounts.google.com",
                 ValidAudience = clientId,
+                ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
                 IssuerSigningKeys = configuration.SigningKeys,
                 ValidateIssuer = true,
                 ValidateAudience = true,
                 ValidateIssuerSigningKey = true,
                 ValidateLifetime = true,
+                RequireExpirationTime = true,
                 ClockSkew = TimeSpan.FromMinutes(1),
                 RequireSignedTokens = true
             };
@@ -471,41 +614,78 @@ public sealed class AuthController : ControllerBase
                 return Redirect("/?oauth_error=unverified_identity");
             }
 
+            if (string.IsNullOrWhiteSpace(email))
+            {
+                return Redirect("/?oauth_error=missing_email");
+            }
+
             User? user = null;
+            var linkRejected = false;
             _store.Write(() =>
             {
                 user = _store.Users.Values.FirstOrDefault(x =>
-                    x.Username.Equals($"google:{subject}", StringComparison.OrdinalIgnoreCase));
+                    string.Equals(x.GoogleSubject, subject, StringComparison.Ordinal));
 
                 if (user is null)
                 {
-                    user = new User
+                    var matchingEmail = _store.Users.Values.FirstOrDefault(x =>
+                        string.Equals(x.Email, email, StringComparison.OrdinalIgnoreCase));
+                    if (matchingEmail is not null && !matchingEmail.EmailVerified)
                     {
-                        Id = $"student-google-{subject}",
-                        Username = $"google:{subject}",
-                        FullName = !string.IsNullOrWhiteSpace(name)
-                            ? name
-                            : (email ?? "Google foydalanuvchisi"),
-                        PasswordHash = BCrypt.Net.BCrypt.HashPassword(Guid.NewGuid().ToString("N"), workFactor: 12),
-                        Role = UserRole.Student
-                    };
-                    _store.Users[user.Id] = user;
-                    _store.Certificates[user.Id] = new SafetyCertificate
+                        linkRejected = true;
+                        return;
+                    }
+
+                    if (matchingEmail is not null)
                     {
-                        StudentId = user.Id,
-                        SafetyInstructionCompleted = false,
-                        IsActive = false
-                    };
+                        if (!string.IsNullOrWhiteSpace(matchingEmail.GoogleSubject)
+                            && !string.Equals(matchingEmail.GoogleSubject, subject, StringComparison.Ordinal))
+                        {
+                            linkRejected = true;
+                            return;
+                        }
+                        user = matchingEmail;
+                        user.GoogleSubject = subject;
+                    }
+                    else
+                    {
+                        user = new User
+                        {
+                            Id = $"student-google-{subject}",
+                            Username = $"google:{subject}",
+                            Email = email,
+                            EmailVerified = true,
+                            GoogleSubject = subject,
+                            FullName = !string.IsNullOrWhiteSpace(name) ? name : email,
+                            PasswordHash = BCrypt.Net.BCrypt.HashPassword(Guid.NewGuid().ToString("N"), workFactor: 12),
+                            Role = UserRole.Student
+                        };
+                        _store.Users[user.Id] = user;
+                        _store.Certificates[user.Id] = new SafetyCertificate
+                        {
+                            StudentId = user.Id,
+                            SafetyInstructionCompleted = false,
+                            IsActive = false
+                        };
+                    }
                 }
+                _store.SaveUser(user);
             });
+
+            if (linkRejected || user is null)
+            {
+                _audit.Record(HttpContext, null, "auth.google", "denied", "email is not verified on existing account");
+                return Redirect("/?oauth_error=verify_local_email_first");
+            }
 
             Request.Cookies.TryGetValue("LabReserve.Session", out var oldSessionId);
             _sessions.TryRotate(oldSessionId, user!.Id, out var session);
+            _audit.Record(HttpContext, user.Id, "auth.google", "success");
             Response.Cookies.Append("LabReserve.Session", session.Id, new CookieOptions
             {
                 HttpOnly = true,
                 Secure = true,
-                SameSite = SameSiteMode.Strict,
+                SameSite = SameSiteMode.Lax,
                 IsEssential = true,
                 Expires = session.ExpiresAt
             });
@@ -514,10 +694,6 @@ public sealed class AuthController : ControllerBase
         catch (SecurityTokenException)
         {
             return Redirect("/?oauth_error=invalid_id_token");
-        }
-        catch (Exception)
-        {
-            return Redirect("/?oauth_error=oidc_validation");
         }
     }
 
@@ -528,6 +704,7 @@ public sealed class AuthController : ControllerBase
             || !_sessions.TryGet(sessionId, out var session)
             || session is null)
         {
+            _audit.Record(HttpContext, null, "auth.me", "denied");
             return Unauthorized(new { message = "Tizimga kirilmagan." });
         }
 
@@ -552,18 +729,74 @@ public sealed class AuthController : ControllerBase
     [HttpPost("logout")]
     public IActionResult Logout()
     {
+        var user = GetCookieUser();
         if (Request.Cookies.TryGetValue("LabReserve.Session", out var sessionId))
         {
             _sessions.Revoke(sessionId);
         }
+        _audit.Record(HttpContext, user?.Id, "auth.logout", "success");
 
         Response.Cookies.Delete("LabReserve.Session", new CookieOptions
         {
             HttpOnly = true,
             Secure = true,
-            SameSite = SameSiteMode.Strict,
+            SameSite = SameSiteMode.Lax,
             IsEssential = true
         });
         return Ok(new { message = "Tizimdan chiqildi." });
     }
+
+    [HttpPost("logout-all")]
+    public IActionResult LogoutAll()
+    {
+        var user = GetCookieUser();
+        if (user is null)
+        {
+            return Unauthorized(new { message = "Tizimga kirilgan sessiya talab qilinadi." });
+        }
+
+        _sessions.RevokeAllForUser(user.Id);
+        _audit.Record(HttpContext, user.Id, "auth.logout_all", "success");
+        Response.Cookies.Delete("LabReserve.Session", new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = true,
+            SameSite = SameSiteMode.Lax,
+            IsEssential = true
+        });
+        return Ok(new { message = "Barcha qurilmalardagi sessiyalar bekor qilindi." });
+    }
+
+    private static string GenerateBackupCode()
+    {
+        var value = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8));
+        return string.Join('-', Enumerable.Range(0, 4).Select(i => value.Substring(i * 4, 4)));
+    }
+
+    private static string HashBackupCode(string code) =>
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(code.Replace("-", "", StringComparison.Ordinal).ToUpperInvariant())));
+
+    private static bool TryConsumeBackupCode(User user, string code)
+    {
+        var candidate = Convert.FromHexString(HashBackupCode(code));
+        var index = -1;
+        for (var i = 0; i < user.BackupCodeHashes.Count; i++)
+        {
+            var stored = Convert.FromHexString(user.BackupCodeHashes[i]);
+            if (System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(candidate, stored))
+            {
+                index = i;
+            }
+        }
+
+        if (index < 0)
+        {
+            return false;
+        }
+
+        user.BackupCodeHashes.RemoveAt(index);
+        return true;
+    }
 }
+

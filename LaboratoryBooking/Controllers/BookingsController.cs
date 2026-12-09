@@ -12,17 +12,20 @@ public sealed class BookingsController : ControllerBase
     private readonly AbacPolicyService _policy;
     private readonly RbacPolicyService _rbac;
     private readonly SessionService _sessions;
+    private readonly SecurityAuditService _audit;
 
     public BookingsController(
         InMemoryStore store,
         AbacPolicyService policy,
         RbacPolicyService rbac,
-        SessionService sessions)
+        SessionService sessions,
+        SecurityAuditService audit)
     {
         _store = store;
         _policy = policy;
         _rbac = rbac;
         _sessions = sessions;
+        _audit = audit;
     }
 
     [HttpGet]
@@ -34,6 +37,7 @@ public sealed class BookingsController : ControllerBase
         }
         if (!_rbac.IsAllowed(requester.Role, Permission.ViewBookings))
         {
+            _audit.Record(HttpContext, requester.Id, "authorization.bookings.view", "denied");
             return StatusCode(403, new { message = "Bu amal uchun ruxsat yo‘q." });
         }
 
@@ -60,12 +64,14 @@ public sealed class BookingsController : ControllerBase
         }
         if (!_rbac.IsAllowed(requester.Role, Permission.CreateBooking))
         {
+            _audit.Record(HttpContext, requester.Id, "authorization.booking.create", "denied");
             return StatusCode(403, new { message = "Faqat talaba jihoz band qilishi mumkin." });
         }
 
         var abac = _policy.CanStudentBook(requester.Id);
         if (!abac.Allowed)
         {
+            _audit.Record(HttpContext, requester.Id, "authorization.booking.create", "denied", "ABAC");
             return StatusCode(403, new { policy = "ABAC", message = abac.Reason });
         }
 
@@ -138,6 +144,7 @@ public sealed class BookingsController : ControllerBase
 
         if (!_rbac.IsAllowed(requester.Role, Permission.ApproveBooking))
         {
+            _audit.Record(HttpContext, requester.Id, "authorization.booking.approve", "denied");
             return StatusCode(403, new { message = "Faqat kafedra mudiri tasdiqlaydi." });
         }
 
@@ -155,6 +162,7 @@ public sealed class BookingsController : ControllerBase
 
         if (!_rbac.IsAllowed(requester.Role, Permission.CheckOutEquipment))
         {
+            _audit.Record(HttpContext, requester.Id, "authorization.booking.check-out", "denied");
             return StatusCode(403, new { message = "Faqat laborant jihoz chiqarishi mumkin." });
         }
 
@@ -175,6 +183,7 @@ public sealed class BookingsController : ControllerBase
 
         if (!abac.Allowed)
         {
+            _audit.Record(HttpContext, requester.Id, "authorization.booking.check-out", "denied", "ABAC");
             return StatusCode(403, new { policy = "ABAC", message = abac.Reason });
         }
 
@@ -192,6 +201,7 @@ public sealed class BookingsController : ControllerBase
 
         if (!_rbac.IsAllowed(requester.Role, Permission.CompleteBooking))
         {
+            _audit.Record(HttpContext, requester.Id, "authorization.booking.complete", "denied");
             return StatusCode(403, new { message = "Faqat laborant jihozni qaytarishni tasdiqlaydi." });
         }
 
@@ -209,6 +219,7 @@ public sealed class BookingsController : ControllerBase
 
         if (!_rbac.IsAllowed(requester.Role, Permission.RejectBooking))
         {
+            _audit.Record(HttpContext, requester.Id, "authorization.booking.reject", "denied");
             return StatusCode(403, new { message = "Faqat kafedra mudiri rad etadi." });
         }
 
@@ -253,12 +264,14 @@ public sealed class BookingsController : ControllerBase
 
             if (requester.Role == UserRole.Student && booking.StudentId != requester.Id)
             {
+                _audit.Record(HttpContext, requester.Id, "authorization.booking.cancel", "denied", $"booking={bookingId}");
                 response = StatusCode(403, new { message = "Talaba faqat o‘z bandlovini bekor qilishi mumkin." });
                 return;
             }
 
             if (!_rbac.IsAllowed(requester.Role, Permission.CancelBooking))
             {
+                _audit.Record(HttpContext, requester.Id, "authorization.booking.cancel", "denied");
                 response = StatusCode(403, new { message = "Bu rol bandlovni bekor qila olmaydi." });
                 return;
             }
@@ -327,6 +340,7 @@ public sealed class BookingsController : ControllerBase
         }
 
         user = null!;
+        _audit.Record(HttpContext, null, "authorization.booking", "denied");
         error = Unauthorized(new { message = "Tizimga kirilgan xavfsiz sessiya talab qilinadi." });
         return false;
     }

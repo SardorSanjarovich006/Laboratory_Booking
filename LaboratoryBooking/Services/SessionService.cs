@@ -6,14 +6,15 @@ namespace LaboratoryBooking.Services;
 public sealed class SessionService
 {
     private readonly ConcurrentDictionary<string, ServerSession> _sessions = new();
-    private readonly TimeSpan _lifetime = TimeSpan.FromHours(8);
+    private readonly TimeSpan _absoluteLifetime = TimeSpan.FromHours(8);
+    private readonly TimeSpan _idleLifetime = TimeSpan.FromMinutes(30);
 
     public ServerSession Create(string userId)
     {
         var id = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
             .TrimEnd('=').Replace('+', '-').Replace('/', '_');
         var now = DateTimeOffset.UtcNow;
-        var session = new ServerSession(id, userId, now, now.Add(_lifetime));
+        var session = new ServerSession(id, userId, now, now.Add(_absoluteLifetime), now);
         _sessions[id] = session;
         return session;
     }
@@ -38,22 +39,34 @@ public sealed class SessionService
             return false;
         }
 
-        if (found.ExpiresAt <= DateTimeOffset.UtcNow)
+        var now = DateTimeOffset.UtcNow;
+        if (found.ExpiresAt <= now || found.LastActivityAt.Add(_idleLifetime) <= now)
         {
             _sessions.TryRemove(id, out _);
             session = null;
             return false;
         }
 
-        session = found;
+        var touched = found with { LastActivityAt = now };
+        _sessions.TryUpdate(id, touched, found);
+        session = touched;
         return true;
     }
 
     public void Revoke(string id) => _sessions.TryRemove(id, out _);
+
+    public void RevokeAllForUser(string userId)
+    {
+        foreach (var session in _sessions.Values.Where(x => x.UserId == userId))
+        {
+            _sessions.TryRemove(session.Id, out _);
+        }
+    }
 }
 
 public sealed record ServerSession(
     string Id,
     string UserId,
     DateTimeOffset CreatedAt,
-    DateTimeOffset ExpiresAt);
+    DateTimeOffset ExpiresAt,
+    DateTimeOffset LastActivityAt);

@@ -10,15 +10,18 @@ public sealed class EquipmentController : ControllerBase
     private readonly InMemoryStore _store;
     private readonly RbacPolicyService _rbac;
     private readonly SessionService _sessions;
+    private readonly SecurityAuditService _audit;
 
     public EquipmentController(
         InMemoryStore store,
         RbacPolicyService rbac,
-        SessionService sessions)
+        SessionService sessions,
+        SecurityAuditService audit)
     {
         _store = store;
         _rbac = rbac;
         _sessions = sessions;
+        _audit = audit;
     }
 
     [HttpGet]
@@ -29,11 +32,13 @@ public sealed class EquipmentController : ControllerBase
             || session is null
             || !_store.Users.TryGetValue(session.UserId, out var user))
         {
+            _audit.Record(HttpContext, null, "authorization.equipment.view", "denied");
             return Unauthorized(new { message = "Tizimga kirilgan xavfsiz sessiya talab qilinadi." });
         }
 
         if (!_rbac.IsAllowed(user.Role, Permission.ViewEquipment))
         {
+            _audit.Record(HttpContext, user.Id, "authorization.equipment.view", "denied");
             return StatusCode(403, new { message = "Jihozlarni ko‘rish uchun ruxsat yo‘q." });
         }
 
