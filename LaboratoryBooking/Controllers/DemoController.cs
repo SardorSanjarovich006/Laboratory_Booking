@@ -9,24 +9,44 @@ namespace LaboratoryBooking.Controllers;
 public sealed class DemoController : ControllerBase
 {
     private readonly InMemoryStore _store;
+    private readonly RbacPolicyService _rbac;
+    private readonly SessionService _sessions;
 
-    public DemoController(InMemoryStore store)
+    public DemoController(
+        InMemoryStore store,
+        RbacPolicyService rbac,
+        SessionService sessions)
     {
         _store = store;
+        _rbac = rbac;
+        _sessions = sessions;
     }
 
     [HttpGet("users")]
-    public IActionResult GetUsers() =>
-        Ok(_store.Read(() => _store.Users.Values.Select(x => new
+    public IActionResult GetUsers()
+    {
+        if (!TryGetUser(out var requester, out var error))
+            return error!;
+        if (!_rbac.IsAllowed(requester.Role, Permission.ViewUsers))
+            return StatusCode(403, new { message = "Faqat kafedra mudiri foydalanuvchilar ro‘yxatini ko‘ra oladi." });
+
+        return Ok(_store.Read(() => _store.Users.Values.Select(x => new
         {
             x.Id,
             x.FullName,
             Role = x.Role.ToString()
         }).ToArray()));
+    }
 
     [HttpGet("certificates")]
     public IActionResult GetCertificates()
     {
+        if (!TryGetUser(out var requester, out var error))
+            return error!;
+        if (!_rbac.IsAllowed(requester.Role, Permission.ViewCertificates)
+            && !_rbac.IsAllowed(requester.Role, Permission.ViewOwnCertificate))
+            return StatusCode(403, new { message = "Sertifikatlar ro‘yxatini ko‘rish uchun ruxsat yo‘q." });
+
         var now = DateTimeOffset.UtcNow;
         return Ok(_store.Read(() => _store.Certificates.Values.Select(x => new
         {
@@ -36,7 +56,7 @@ public sealed class DemoController : ControllerBase
             x.ExpiresAt,
             x.IsActive,
             IsCurrentlyValid = x.IsValidAt(now)
-        }).ToArray()));
+        }).Where(x => requester.Role != UserRole.Student || x.StudentId == requester.Id).ToArray()));
     }
 
     [HttpPost("students/{studentId}/certificate/renew")]
@@ -47,7 +67,7 @@ public sealed class DemoController : ControllerBase
             return error!;
         }
 
-        if (requester.Role is not (UserRole.LabAssistant or UserRole.DepartmentHead))
+        if (!_rbac.IsAllowed(requester.Role, Permission.RenewCertificate))
         {
             return StatusCode(403, new { message = "Sertifikat faqat laborant yoki kafedra mudiri tomonidan yangilanadi." });
         }
@@ -86,7 +106,7 @@ public sealed class DemoController : ControllerBase
             return error!;
         }
 
-        if (requester.Role is not (UserRole.LabAssistant or UserRole.DepartmentHead))
+        if (!_rbac.IsAllowed(requester.Role, Permission.RenewCertificate))
         {
             return StatusCode(403, new { message = "Sertifikat faqat laborant yoki kafedra mudiri tomonidan bekor qilinadi." });
         }
@@ -115,8 +135,10 @@ public sealed class DemoController : ControllerBase
 
     private bool TryGetUser(out User user, out IActionResult? error)
     {
-        var userId = Request.Headers["X-User-Id"].FirstOrDefault();
-        if (!string.IsNullOrWhiteSpace(userId) && _store.Users.TryGetValue(userId, out var found))
+        if (Request.Cookies.TryGetValue("LabReserve.Session", out var sessionId)
+            && _sessions.TryGet(sessionId, out var session)
+            && session is not null
+            && _store.Users.TryGetValue(session.UserId, out var found))
         {
             user = found;
             error = null;
@@ -124,7 +146,7 @@ public sealed class DemoController : ControllerBase
         }
 
         user = null!;
-        error = Unauthorized(new { message = "X-User-Id sarlavhasida demo foydalanuvchi berilishi kerak." });
+        error = Unauthorized(new { message = "Tizimga kirilgan xavfsiz sessiya talab qilinadi." });
         return false;
     }
 }

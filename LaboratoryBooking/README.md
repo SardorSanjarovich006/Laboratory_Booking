@@ -70,6 +70,28 @@ Demo rejimida reset token javobda qaytariladi (`DemoPasswordReset=true`). Produc
 - Har muvaffaqiyatli login yoki Google callbackida eski sessiya bekor qilinib, yangi sessiya ID bilan almashtiriladi.
 - `/api/auth/logout` server sessiyasini bekor qiladi va cookie’ni o‘chiradi.
 
+## Ruxsatlar matritsasi
+
+| Endpoint/amaliyot | Talaba | Laborant | Kafedra mudiri |
+|---|---|---|---|
+| Jihozlarni ko‘rish | Ha | Ha | Ha |
+| Foydalanuvchilar ro‘yxati | Yo‘q | Yo‘q | Ha |
+| Sertifikatlarni ko‘rish | Faqat o‘zini | Barchasini | Barchasini |
+| Sertifikatni yangilash/tugatish | Yo‘q | Ha | Ha |
+| Jihoz bandlash | Ha | Yo‘q | Yo‘q |
+| Bandlovni ko‘rish | Faqat o‘zini | Barchasini | Barchasini |
+| Bandlovni tasdiqlash/rad etish | Yo‘q | Yo‘q | Ha |
+| Jihozni berish/qaytarishni tasdiqlash | Yo‘q | Ha | Yo‘q |
+| Bandlovni bekor qilish | Faqat o‘zini | Yo‘q | Ha |
+
+Barcha himoyalangan endpointlar serverdagi cookie sessiyasini tekshiradi. `X-User-Id` sarlavhasi ruxsat beruvchi sifatida ishlatilmaydi.
+
+Obyekt darajasidagi tekshiruv:
+
+- Talaba faqat o‘z `StudentId` bandlovlari va sertifikatini ko‘ra oladi/bekor qila oladi.
+- Bandlov holatlari mumkin bo‘lgan ketma-ketlikda o‘zgaradi: `Pending -> Approved -> CheckedOut -> Completed`.
+- `Pending` bandlov kafedra mudiri tomonidan `Rejected` qilinishi mumkin.
+
 ## Ishga tushirish
 
 ```powershell

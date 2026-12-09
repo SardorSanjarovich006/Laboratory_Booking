@@ -10,11 +10,19 @@ public sealed class BookingsController : ControllerBase
 {
     private readonly InMemoryStore _store;
     private readonly AbacPolicyService _policy;
+    private readonly RbacPolicyService _rbac;
+    private readonly SessionService _sessions;
 
-    public BookingsController(InMemoryStore store, AbacPolicyService policy)
+    public BookingsController(
+        InMemoryStore store,
+        AbacPolicyService policy,
+        RbacPolicyService rbac,
+        SessionService sessions)
     {
         _store = store;
         _policy = policy;
+        _rbac = rbac;
+        _sessions = sessions;
     }
 
     [HttpGet]
@@ -23,6 +31,10 @@ public sealed class BookingsController : ControllerBase
         if (!TryGetUser(out var requester, out var error))
         {
             return error!;
+        }
+        if (!_rbac.IsAllowed(requester.Role, Permission.ViewBookings))
+        {
+            return StatusCode(403, new { message = "Bu amal uchun ruxsat yo‘q." });
         }
 
         var items = _store.Read(() =>
@@ -45,6 +57,10 @@ public sealed class BookingsController : ControllerBase
         if (!TryGetUser(out var requester, out var error))
         {
             return error!;
+        }
+        if (!_rbac.IsAllowed(requester.Role, Permission.CreateBooking))
+        {
+            return StatusCode(403, new { message = "Faqat talaba jihoz band qilishi mumkin." });
         }
 
         var abac = _policy.CanStudentBook(requester.Id);
@@ -120,7 +136,7 @@ public sealed class BookingsController : ControllerBase
             return error!;
         }
 
-        if (requester.Role != UserRole.DepartmentHead)
+        if (!_rbac.IsAllowed(requester.Role, Permission.ApproveBooking))
         {
             return StatusCode(403, new { message = "Faqat kafedra mudiri tasdiqlaydi." });
         }
@@ -137,7 +153,7 @@ public sealed class BookingsController : ControllerBase
             return error!;
         }
 
-        if (requester.Role != UserRole.LabAssistant)
+        if (!_rbac.IsAllowed(requester.Role, Permission.CheckOutEquipment))
         {
             return StatusCode(403, new { message = "Faqat laborant jihoz chiqarishi mumkin." });
         }
@@ -174,7 +190,7 @@ public sealed class BookingsController : ControllerBase
             return error!;
         }
 
-        if (requester.Role != UserRole.LabAssistant)
+        if (!_rbac.IsAllowed(requester.Role, Permission.CompleteBooking))
         {
             return StatusCode(403, new { message = "Faqat laborant jihozni qaytarishni tasdiqlaydi." });
         }
@@ -191,7 +207,7 @@ public sealed class BookingsController : ControllerBase
             return error!;
         }
 
-        if (requester.Role != UserRole.DepartmentHead)
+        if (!_rbac.IsAllowed(requester.Role, Permission.RejectBooking))
         {
             return StatusCode(403, new { message = "Faqat kafedra mudiri rad etadi." });
         }
@@ -202,6 +218,11 @@ public sealed class BookingsController : ControllerBase
             if (!_store.Bookings.TryGetValue(bookingId, out var booking))
             {
                 response = NotFound(new { message = "Bandlov topilmadi." });
+                return;
+            }
+            if (booking.Status != BookingStatus.Pending)
+            {
+                response = BadRequest(new { message = "Faqat kutilayotgan bandlovni rad etish mumkin." });
                 return;
             }
 
@@ -236,7 +257,13 @@ public sealed class BookingsController : ControllerBase
                 return;
             }
 
-            if (booking.Status is BookingStatus.Completed or BookingStatus.Cancelled)
+            if (!_rbac.IsAllowed(requester.Role, Permission.CancelBooking))
+            {
+                response = StatusCode(403, new { message = "Bu rol bandlovni bekor qila olmaydi." });
+                return;
+            }
+
+            if (booking.Status is BookingStatus.Completed or BookingStatus.Cancelled or BookingStatus.Rejected)
             {
                 response = BadResult(400, "Bu bandlovni bekor qilib bo‘lmaydi.");
                 return;
@@ -261,6 +288,23 @@ public sealed class BookingsController : ControllerBase
                 return;
             }
 
+            var validTransition = (booking.Status, status) switch
+            {
+                (BookingStatus.Pending, BookingStatus.Approved) => true,
+                (BookingStatus.Pending, BookingStatus.Rejected) => true,
+                (BookingStatus.Approved, BookingStatus.CheckedOut) => true,
+                (BookingStatus.CheckedOut, BookingStatus.Completed) => true,
+                _ => false
+            };
+            if (!validTransition)
+            {
+                response = BadRequest(new
+                {
+                    message = $"Bandlov holatini {booking.Status} holatdan {status} holatiga o‘tkazib bo‘lmaydi."
+                });
+                return;
+            }
+
             booking.Status = status;
             response = Ok(new { message, bookingId, status = status.ToString() });
         });
@@ -272,8 +316,10 @@ public sealed class BookingsController : ControllerBase
 
     private bool TryGetUser(out User user, out IActionResult? error)
     {
-        var userId = Request.Headers["X-User-Id"].FirstOrDefault();
-        if (!string.IsNullOrWhiteSpace(userId) && _store.Users.TryGetValue(userId, out var found))
+        if (Request.Cookies.TryGetValue("LabReserve.Session", out var sessionId)
+            && _sessions.TryGet(sessionId, out var session)
+            && session is not null
+            && _store.Users.TryGetValue(session.UserId, out var found))
         {
             user = found;
             error = null;
@@ -281,7 +327,7 @@ public sealed class BookingsController : ControllerBase
         }
 
         user = null!;
-        error = Unauthorized(new { message = "X-User-Id sarlavhasida demo foydalanuvchi berilishi kerak." });
+        error = Unauthorized(new { message = "Tizimga kirilgan xavfsiz sessiya talab qilinadi." });
         return false;
     }
 }
