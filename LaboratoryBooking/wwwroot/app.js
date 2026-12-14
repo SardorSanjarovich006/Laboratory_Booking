@@ -231,15 +231,6 @@ document.getElementById('googleLoginBtn').addEventListener('click', () => {
   window.location.assign('/api/auth/google');
 });
 
-document.querySelectorAll('[data-demo]').forEach(button => {
-  button.addEventListener('click', () => {
-    const logins = { student:['student','REDACTED'], lab:['lab','REDACTED'], head:['head','REDACTED'] };
-    const [username, password] = logins[button.dataset.demo];
-    document.getElementById('loginUsername').value = username;
-    document.getElementById('loginPassword').value = password;
-  });
-});
-
 document.getElementById('loginForm').addEventListener('submit', async event => {
   event.preventDefault();
   try {

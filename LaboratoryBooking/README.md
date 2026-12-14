@@ -12,11 +12,13 @@ Barcha himoyalangan so‘rovlar login orqali berilgan server sessiya cookie’si
 
 ## Kirish va ro‘yxatdan o‘tish
 
-Frontendda login ekrani ochiladi. Demo hisoblar:
+Frontendda login ekrani ochiladi. Seed hisoblarining login nomlari:
 
-- Talaba: `student` / `REDACTED`
-- Laborant: `lab` / `REDACTED`
-- Kafedra mudiri: `head` / `REDACTED`
+- Talaba: `student`
+- Laborant: `lab`
+- Kafedra mudiri: `head`
+
+Parollarni `.env` faylida `SEED__StudentPassword`, `SEED__LabAssistantPassword` va `SEED__DepartmentHeadPassword` orqali belgilang. Berilmagan parollar foydalanuvchilar jadvali birinchi marta seed qilinganda tasodifiy yaratiladi va konsolga faqat o‘sha bir marta chiqariladi.
 
 Yangi foydalanuvchilar faqat Talaba rolida ro‘yxatdan o‘tishi mumkin.
 
@@ -107,11 +109,14 @@ Har bir rol/obyekt qoidasi serverda tekshiriladi. Himoyalangan endpointlarda `X-
 
 Kirish, muvaffaqiyatsiz urinish, logout, rol o‘zgarishi va ruxsat rad etilishi SQLite `AuditEvents` jadvaliga vaqt, foydalanuvchi, IP, amal va natija bilan yoziladi. Audit jadvaliga parol, sessiya/reset tokeni yoki OAuth secret kiritilmaydi.
 
-Maxfiy qiymatlarni `LaboratoryBooking/.env` fayliga yozing; u `.gitignore`da. `.env.example` faqat bo‘sh namunadir:
+Maxfiy qiymatlarni `LaboratoryBooking/.env` fayliga yozing; u `.gitignore`da. Maxfiy sozlamalar uchun `.env.example`da qiymatlar bo‘sh qoldirilgan:
 
 ```text
 GoogleOAuth__ClientId=...
 GoogleOAuth__ClientSecret=...
+SEED__StudentPassword=
+SEED__LabAssistantPassword=
+SEED__DepartmentHeadPassword=
 Smtp__Host=...
 Smtp__Port=587
 Smtp__Username=...

@@ -64,7 +64,7 @@ public sealed class SecurityDatabase
         return users;
     }
 
-    public void SeedUsersIfEmpty(IEnumerable<User> demoUsers)
+    public void SeedUsersIfEmpty(Func<IEnumerable<User>> seedUsersFactory)
     {
         using var connection = Open();
         using var countCommand = connection.CreateCommand();
@@ -75,7 +75,7 @@ public sealed class SecurityDatabase
         }
 
         using var transaction = connection.BeginTransaction();
-        foreach (var user in demoUsers)
+        foreach (var user in seedUsersFactory())
         {
             SaveUser(connection, transaction, user);
         }

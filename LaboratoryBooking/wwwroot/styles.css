@@ -114,7 +114,7 @@ main { margin-left: 236px; min-height: 100vh; }
 .auth-form { display:none; }.auth-form.active { display:block; }
 .auth-form label { display:block; font-size:12px; font-weight:700; margin-bottom:12px; }
 .auth-form input { width:100%; height:42px; border:1px solid var(--line); border-radius:8px; margin-top:7px; padding:0 11px; }
-.auth-submit { width:100%; margin-top:4px; }.demo-accounts { display:flex; align-items:center; gap:5px; margin-top:13px; color:var(--muted); font-size:10px; }.demo-accounts button { border:0; background:#edf4ff; color:var(--blue); border-radius:12px; height:25px; padding:0 7px; font-size:10px; }
+.auth-submit { width:100%; margin-top:4px; }
 .google-button { width:100%; height:42px; margin-top:9px; border:1px solid var(--line); border-radius:8px; background:white; color:#44516a; display:flex; align-items:center; justify-content:center; gap:9px; font-weight:700; }.google-button svg { width:18px;height:18px; }
 .reset-button { width:100%; border:0; background:transparent; color:var(--blue); height:34px; font-size:11px; font-weight:700; }
 .role-select-inline { height:32px; border:1px solid var(--line); border-radius:7px; background:#fff; padding:0 8px; color:var(--ink); font-size:11px; }
