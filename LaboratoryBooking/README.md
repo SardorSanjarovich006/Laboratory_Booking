@@ -34,7 +34,11 @@ SQLite `Users`, `Equipment`, `Certificates`, `Bookings`, `Sessions`, `Roles`, `P
 
 ## ABAC: xavfsizlik instruktaji
 
-Talaba jihozni faqat xavfsizlik instruktajidan o‘tgan va sertifikati faol, berilgan hamda muddati tugamagan bo‘lsa band qila oladi. Bu shart bandlov yaratishda ham, laborant jihozni talaba qo‘liga berishidan oldin ham serverda tekshiriladi. Talabaning instruktaji tugallanmagan bo‘lsa, API `403` va sababini qaytaradi.
+Formal qoida:
+
+`ruxsat = (rol="Talaba") VA (sertifikat.instruktaj=true) VA (sertifikat.faol=true) VA (sertifikat.muddat > hozir)`
+
+Bu shart bandlov yaratishda, tasdiqlashda va laborant jihozni talaba qo‘liga berishidan oldin serverda tekshiriladi. Sertifikat muddati tugaganda u nofaol qilinadi, `Pending` va `Approved` bandlovlar bekor qilinadi; lazy tekshiruv ham, fon workeri ham hodisani auditga yozadi. Sertifikat yangilanganda yangi muddat hozirdan keyin va ko‘pi bilan 12 oy bo‘lishi shart. Talabaning instruktaji tugallanmagan bo‘lsa, API `403` va sababini qaytaradi.
 
 ## Google OAuth 2.0
 

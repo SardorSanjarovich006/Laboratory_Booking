@@ -12,13 +12,16 @@ namespace LaboratoryBooking.Controllers;
 public sealed class DemoController : ControllerBase
 {
     private readonly InMemoryStore _store;
+    private readonly AbacPolicyService _policy;
     private readonly SecurityAuditService _audit;
 
     public DemoController(
         InMemoryStore store,
+        AbacPolicyService policy,
         SecurityAuditService audit)
     {
         _store = store;
+        _policy = policy;
         _audit = audit;
     }
 
@@ -102,16 +105,20 @@ public sealed class DemoController : ControllerBase
     [Authorize(Policy = nameof(Permission.RenewCertificate))]
     public IActionResult RenewCertificate(string studentId, [FromBody] RenewCertificateRequest request)
     {
+        var requester = User.GetAuthenticatedUser();
         var student = _store.Read(() =>
             _store.Users.TryGetValue(studentId, out var found) ? found : null);
         if (student is null || student.Role != UserRole.Student)
         {
+            _audit.Record(HttpContext, requester.Id, "certificate.renew", "denied", $"target={studentId};student_not_found");
             return NotFound(new { message = "Talaba topilmadi." });
         }
 
-        if (request.ExpiresAt <= DateTimeOffset.UtcNow)
+        var now = DateTimeOffset.UtcNow;
+        if (request.ExpiresAt <= now || request.ExpiresAt > now.AddMonths(12))
         {
-            return BadRequest(new { message = "Yangi sertifikat muddati kelajakda bo‘lishi kerak." });
+            _audit.Record(HttpContext, requester.Id, "certificate.renew", "denied", $"target={studentId};invalid_expiry");
+            return BadRequest(new { message = "Sertifikat muddati hozirdan keyin va ko‘pi bilan 12 oy bo‘lishi kerak." });
         }
 
         _store.Write(() =>
@@ -127,6 +134,12 @@ public sealed class DemoController : ControllerBase
             _store.Certificates[studentId] = certificate;
         });
 
+        _audit.Record(
+            HttpContext,
+            requester.Id,
+            "certificate.renew",
+            "success",
+            $"target={studentId};expiresAt={request.ExpiresAt:O};instructionCompleted={request.SafetyInstructionCompleted}");
         return Ok(new { message = "Xavfsizlik sertifikati yangilandi.", studentId, expiresAt = request.ExpiresAt });
     }
 
@@ -134,32 +147,21 @@ public sealed class DemoController : ControllerBase
     [Authorize(Policy = nameof(Permission.RenewCertificate))]
     public IActionResult ExpireCertificate(string studentId)
     {
-        var expired = _store.WriteAuth(() =>
+        var requester = User.GetAuthenticatedUser();
+        var result = _policy.ExpireCertificate(studentId);
+
+        if (!result.Found)
         {
-            if (!_store.Certificates.TryGetValue(studentId, out var certificate))
-            {
-                return false;
-            }
-
-            certificate.ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-1);
-            certificate.IsActive = false;
-
-            foreach (var booking in _store.Bookings.Values.Where(x =>
-                x.StudentId == studentId
-                && x.Status is BookingStatus.Pending or BookingStatus.Approved))
-            {
-                booking.Status = BookingStatus.Cancelled;
-                booking.RejectionReason = "Sertifikat muddati tugaganligi sababli ruxsat avtomatik bekor qilindi.";
-            }
-
-            return true;
-        });
-
-        if (!expired)
-        {
+            _audit.Record(HttpContext, requester.Id, "certificate.expire", "denied", $"target={studentId};certificate_not_found");
             return NotFound(new { message = "Sertifikat topilmadi." });
         }
 
+        _audit.Record(
+            HttpContext,
+            requester.Id,
+            "certificate.expire",
+            "success",
+            $"target={studentId};cancelledBookings={result.CancelledBookingCount}");
         return Ok(new { message = "Sertifikat muddati tugatildi; ruxsat avtomatik o‘chirildi.", studentId });
     }
 }

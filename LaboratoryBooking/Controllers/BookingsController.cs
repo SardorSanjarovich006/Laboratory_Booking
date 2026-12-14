@@ -100,8 +100,40 @@ public sealed class BookingsController : ControllerBase
     [Authorize(Policy = nameof(Permission.ApproveBooking))]
     public IActionResult Approve(Guid bookingId)
     {
-        return UpdateStatus(bookingId, BookingStatus.Approved,
-            "Bandlov kafedra mudiri tomonidan tasdiqlandi.");
+        var requester = User.GetAuthenticatedUser();
+        IActionResult? response = null;
+        _store.Write(() =>
+        {
+            if (!_store.Bookings.TryGetValue(bookingId, out var booking))
+            {
+                response = NotFound(new { message = "Bandlov topilmadi." });
+                return;
+            }
+
+            if (booking.Status != BookingStatus.Pending)
+            {
+                response = BadRequest(new { message = "Faqat kutilayotgan bandlovni tasdiqlash mumkin." });
+                return;
+            }
+
+            var abac = _policy.CanStudentBook(booking.StudentId);
+            if (!abac.Allowed)
+            {
+                _audit.Record(HttpContext, requester.Id, "authorization.booking.approve", "denied", "ABAC");
+                response = StatusCode(403, new { policy = "ABAC", message = abac.Reason });
+                return;
+            }
+
+            booking.Status = BookingStatus.Approved;
+            response = Ok(new
+            {
+                message = "Bandlov kafedra mudiri tomonidan tasdiqlandi.",
+                bookingId,
+                status = BookingStatus.Approved.ToString()
+            });
+        });
+
+        return response!;
     }
 
     [HttpPatch("{bookingId}/check-out")]

@@ -17,5 +17,8 @@ public sealed class SecurityAuditService
             outcome,
             detail);
 
+    public void RecordSystem(string? userId, string action, string outcome, string? detail = null) =>
+        _database.AddAuditEvent(userId, null, action, outcome, detail);
+
     public IReadOnlyList<AuditEvent> GetRecent(int limit) => _database.GetRecentAuditEvents(limit);
 }
