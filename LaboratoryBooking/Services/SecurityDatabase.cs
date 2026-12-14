@@ -9,9 +9,14 @@ namespace LaboratoryBooking.Services;
 public sealed class SecurityDatabase
 {
     private readonly string _connectionString;
+    private readonly TotpSecretProtector _totpSecretProtector;
 
-    public SecurityDatabase(IConfiguration configuration, IWebHostEnvironment environment)
+    public SecurityDatabase(
+        IConfiguration configuration,
+        IWebHostEnvironment environment,
+        TotpSecretProtector totpSecretProtector)
     {
+        _totpSecretProtector = totpSecretProtector;
         var configuredPath = configuration["Database:Path"];
         var path = string.IsNullOrWhiteSpace(configuredPath)
             ? Path.Combine(environment.ContentRootPath, "laboratory-booking.db")
@@ -29,6 +34,7 @@ public sealed class SecurityDatabase
 
         SQLitePCL.Batteries_V2.Init();
         Initialize();
+        MigratePlaintextTotpSecrets();
     }
 
     public IReadOnlyList<User> LoadUsers()
@@ -37,7 +43,7 @@ public sealed class SecurityDatabase
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT Id, Username, FullName, PasswordHash, Role, Email, EmailVerified,
-                   GoogleSubject, TotpSecret, IsTotpEnabled, BackupCodeHashes
+                   GoogleSubject, TotpSecret, IsTotpEnabled, BackupCodeHashes, LastTotpStep
             FROM Users
             """;
 
@@ -55,9 +61,10 @@ public sealed class SecurityDatabase
                 Email = reader.IsDBNull(5) ? null : reader.GetString(5),
                 EmailVerified = reader.GetBoolean(6),
                 GoogleSubject = reader.IsDBNull(7) ? null : reader.GetString(7),
-                TotpSecret = reader.IsDBNull(8) ? null : reader.GetString(8),
+                TotpSecret = reader.IsDBNull(8) ? null : _totpSecretProtector.Unprotect(reader.GetString(8), reader.GetString(0)),
                 IsTotpEnabled = reader.GetBoolean(9),
-                BackupCodeHashes = JsonSerializer.Deserialize<List<string>>(reader.GetString(10)) ?? []
+                BackupCodeHashes = JsonSerializer.Deserialize<List<string>>(reader.GetString(10)) ?? [],
+                LastTotpStep = reader.GetInt64(11)
             });
         }
 
@@ -222,7 +229,8 @@ public sealed class SecurityDatabase
                 GoogleSubject TEXT UNIQUE,
                 TotpSecret TEXT,
                 IsTotpEnabled INTEGER NOT NULL DEFAULT 0,
-                BackupCodeHashes TEXT NOT NULL DEFAULT '[]'
+                BackupCodeHashes TEXT NOT NULL DEFAULT '[]',
+                LastTotpStep INTEGER NOT NULL DEFAULT -1
             );
             CREATE TABLE IF NOT EXISTS PasswordResetTokens (
                 TokenHash TEXT PRIMARY KEY,
@@ -248,19 +256,75 @@ public sealed class SecurityDatabase
             CREATE INDEX IF NOT EXISTS IX_AuditEvents_OccurredAt ON AuditEvents(OccurredAt);
             """;
         command.ExecuteNonQuery();
+
+        using var columnCheck = connection.CreateCommand();
+        columnCheck.CommandText = "PRAGMA table_info(Users)";
+        var hasLastTotpStep = false;
+        using (var reader = columnCheck.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                if (string.Equals(reader.GetString(1), "LastTotpStep", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasLastTotpStep = true;
+                    break;
+                }
+            }
+        }
+
+        if (!hasLastTotpStep)
+        {
+            using var alter = connection.CreateCommand();
+            alter.CommandText = "ALTER TABLE Users ADD COLUMN LastTotpStep INTEGER NOT NULL DEFAULT -1";
+            alter.ExecuteNonQuery();
+        }
     }
 
-    private static void SaveUser(SqliteConnection connection, SqliteTransaction? transaction, User user)
+    private void MigratePlaintextTotpSecrets()
+    {
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+        using var select = connection.CreateCommand();
+        select.Transaction = transaction;
+        select.CommandText = "SELECT Id, TotpSecret FROM Users WHERE TotpSecret IS NOT NULL";
+        var secrets = new List<(string UserId, string Secret)>();
+        using (var reader = select.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                secrets.Add((reader.GetString(0), reader.GetString(1)));
+            }
+        }
+
+        foreach (var (userId, secret) in secrets)
+        {
+            if (_totpSecretProtector.IsProtected(secret))
+            {
+                continue;
+            }
+
+            using var update = connection.CreateCommand();
+            update.Transaction = transaction;
+            update.CommandText = "UPDATE Users SET TotpSecret = $totpSecret WHERE Id = $id";
+            update.Parameters.AddWithValue("$totpSecret", _totpSecretProtector.Protect(secret, userId));
+            update.Parameters.AddWithValue("$id", userId);
+            update.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+    }
+
+    private void SaveUser(SqliteConnection connection, SqliteTransaction? transaction, User user)
     {
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
             INSERT INTO Users(
                 Id, Username, FullName, PasswordHash, Role, Email, EmailVerified,
-                GoogleSubject, TotpSecret, IsTotpEnabled, BackupCodeHashes)
+                GoogleSubject, TotpSecret, IsTotpEnabled, BackupCodeHashes, LastTotpStep)
             VALUES (
                 $id, $username, $fullName, $passwordHash, $role, $email, $emailVerified,
-                $googleSubject, $totpSecret, $totpEnabled, $backupCodes)
+                $googleSubject, $totpSecret, $totpEnabled, $backupCodes, $lastTotpStep)
             ON CONFLICT(Id) DO UPDATE SET
                 Username = excluded.Username,
                 FullName = excluded.FullName,
@@ -271,7 +335,8 @@ public sealed class SecurityDatabase
                 GoogleSubject = excluded.GoogleSubject,
                 TotpSecret = excluded.TotpSecret,
                 IsTotpEnabled = excluded.IsTotpEnabled,
-                BackupCodeHashes = excluded.BackupCodeHashes
+                BackupCodeHashes = excluded.BackupCodeHashes,
+                LastTotpStep = excluded.LastTotpStep
             """;
         command.Parameters.AddWithValue("$id", user.Id);
         command.Parameters.AddWithValue("$username", user.Username);
@@ -281,9 +346,15 @@ public sealed class SecurityDatabase
         command.Parameters.AddWithValue("$email", (object?)user.Email ?? DBNull.Value);
         command.Parameters.AddWithValue("$emailVerified", user.EmailVerified);
         command.Parameters.AddWithValue("$googleSubject", (object?)user.GoogleSubject ?? DBNull.Value);
-        command.Parameters.AddWithValue("$totpSecret", (object?)user.TotpSecret ?? DBNull.Value);
+        object protectedTotpSecret = user.TotpSecret is null
+            ? DBNull.Value
+            : _totpSecretProtector.Protect(user.TotpSecret, user.Id);
+        command.Parameters.AddWithValue(
+            "$totpSecret",
+            protectedTotpSecret);
         command.Parameters.AddWithValue("$totpEnabled", user.IsTotpEnabled);
         command.Parameters.AddWithValue("$backupCodes", JsonSerializer.Serialize(user.BackupCodeHashes));
+        command.Parameters.AddWithValue("$lastTotpStep", user.LastTotpStep);
         command.ExecuteNonQuery();
     }
 }

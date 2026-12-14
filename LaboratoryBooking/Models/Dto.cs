@@ -15,6 +15,8 @@ public sealed record RegisterRequest(
 
 public sealed record LoginRequest(string Username, string Password, string? TotpCode = null);
 
+public sealed record TotpSetupRequest(string? CurrentCode = null);
+
 public sealed record TotpVerifyRequest(string Code);
 
 public sealed record PasswordResetRequest(string Email);

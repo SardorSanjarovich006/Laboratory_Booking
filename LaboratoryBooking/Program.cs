@@ -15,6 +15,7 @@ builder.Services.AddSingleton<IConfigurationManager<OpenIdConnectConfiguration>>
     new ConfigurationManager<OpenIdConnectConfiguration>(
         "https://accounts.google.com/.well-known/openid-configuration",
         new OpenIdConnectConfigurationRetriever()));
+builder.Services.AddSingleton<TotpSecretProtector>();
 builder.Services.AddSingleton<SecurityDatabase>();
 builder.Services.AddSingleton<InMemoryStore>();
 builder.Services.AddSingleton<AbacPolicyService>();

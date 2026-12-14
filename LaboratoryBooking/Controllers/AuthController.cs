@@ -9,6 +9,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using OtpNet;
+using QRCoder;
 using System.Net.Mail;
 
 namespace LaboratoryBooking.Controllers;
@@ -237,8 +238,7 @@ public sealed class AuthController : ControllerBase
                 });
             }
 
-            var totp = new Totp(Base32Encoding.ToBytes(user.TotpSecret!));
-            if (!totp.VerifyTotp(request.TotpCode, out _, new VerificationWindow(previous: 1, future: 1)))
+            if (!TryAcceptTotp(user, request.TotpCode))
             {
                 if (!TryConsumeBackupCode(user, request.TotpCode))
                 {
@@ -279,13 +279,14 @@ public sealed class AuthController : ControllerBase
                 user.Id,
                 user.Username,
                 user.FullName,
-                Role = user.Role.ToString()
+                Role = user.Role.ToString(),
+                TwoFactorEnabled = user.IsTotpEnabled
             }
         });
     }
 
     [HttpPost("2fa/setup")]
-    public IActionResult SetupTotp()
+    public IActionResult SetupTotp([FromBody] TotpSetupRequest request)
     {
         var user = GetCookieUser();
         if (user is null)
@@ -293,20 +294,39 @@ public sealed class AuthController : ControllerBase
             return Unauthorized(new { message = "Avval tizimga kiring." });
         }
 
-        var secretBytes = KeyGeneration.GenerateRandomKey(20);
-        var secret = Base32Encoding.ToString(secretBytes);
-        user.TotpSecret = secret;
-        user.IsTotpEnabled = false;
-        user.BackupCodeHashes = [];
-        _store.SaveUser(user);
+        var wasEnabled = user.IsTotpEnabled;
+        string secret;
+        if (wasEnabled)
+        {
+            if (string.IsNullOrWhiteSpace(user.TotpSecret) || !TryAcceptTotp(user, request.CurrentCode))
+            {
+                return Unauthorized(new { message = "2FA sozlamasini ko‘rish uchun joriy TOTP kodini kiriting." });
+            }
+
+            secret = user.TotpSecret;
+        }
+        else
+        {
+            var secretBytes = KeyGeneration.GenerateRandomKey(20);
+            secret = Base32Encoding.ToString(secretBytes);
+            user.TotpSecret = secret;
+            user.LastTotpStep = -1;
+            user.BackupCodeHashes = [];
+            _store.SaveUser(user);
+        }
 
         var issuer = Uri.EscapeDataString("LabReserve");
         var account = Uri.EscapeDataString(user.Username);
         var otpauthUri = $"otpauth://totp/{issuer}:{account}?secret={secret}&issuer={issuer}&digits=6&period=30";
+        using var qrGenerator = new QRCodeGenerator();
+        using var qrCodeData = qrGenerator.CreateQrCode(otpauthUri, QRCodeGenerator.ECCLevel.Q);
+        using var qrCode = new PngByteQRCode(qrCodeData);
+        var qrCodeDataUrl = "data:image/png;base64," + Convert.ToBase64String(qrCode.GetGraphic(8));
         return Ok(new
         {
             secret,
             otpauthUri,
+            qrCodeDataUrl,
             message = "Authenticator ilovasida QR yoki kalitni qo‘shing, so‘ng kodni tasdiqlang."
         });
     }
@@ -325,8 +345,7 @@ public sealed class AuthController : ControllerBase
             return BadRequest(new { message = "Avval 2FA sozlamasini boshlang." });
         }
 
-        var totp = new Totp(Base32Encoding.ToBytes(user.TotpSecret));
-        if (!totp.VerifyTotp(request.Code, out _, new VerificationWindow(previous: 1, future: 1)))
+        if (!TryAcceptTotp(user, request.Code))
         {
             return Unauthorized(new { message = "TOTP kod noto‘g‘ri." });
         }
@@ -356,19 +375,24 @@ public sealed class AuthController : ControllerBase
             return Unauthorized(new { message = "Avval tizimga kiring." });
         }
 
-        if (!user.IsTotpEnabled || string.IsNullOrWhiteSpace(user.TotpSecret))
+        if (!user.IsTotpEnabled)
         {
             return Ok(new { message = "TOTP 2FA yoqilmagan.", enabled = false });
         }
 
-        var totp = new Totp(Base32Encoding.ToBytes(user.TotpSecret));
-        if (!totp.VerifyTotp(request.Code, out _, new VerificationWindow(previous: 1, future: 1)))
+        if (string.IsNullOrWhiteSpace(user.TotpSecret))
+        {
+            return BadRequest(new { message = "TOTP secret topilmadi; 2FA holatini o‘zgartirib bo‘lmadi." });
+        }
+
+        if (!TryAcceptTotp(user, request.Code))
         {
             return Unauthorized(new { message = "TOTP kod noto‘g‘ri." });
         }
 
         user.IsTotpEnabled = false;
         user.TotpSecret = null;
+        user.LastTotpStep = -1;
         user.BackupCodeHashes = [];
         _store.SaveUser(user);
         return Ok(new { message = "TOTP 2FA o‘chirildi.", enabled = false });
@@ -440,13 +464,10 @@ public sealed class AuthController : ControllerBase
         }
 
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword, workFactor: 12);
-        user.IsTotpEnabled = false;
-        user.TotpSecret = null;
-        user.BackupCodeHashes = [];
         _store.SaveUser(user);
         _sessions.RevokeAllForUser(user.Id);
         _audit.Record(HttpContext, user.Id, "password.reset.complete", "success");
-        return Ok(new { message = "Parol muvaffaqiyatli tiklandi. TOTP 2FA qayta sozlanishi kerak." });
+        return Ok(new { message = "Parol tiklandi. Yoqilgan TOTP 2FA o‘zgarishsiz qoldi." });
     }
 
     [HttpPost("email/verify")]
@@ -793,7 +814,8 @@ public sealed class AuthController : ControllerBase
                 user.Id,
                 user.Username,
                 user.FullName,
-                Role = user.Role.ToString()
+                Role = user.Role.ToString(),
+                TwoFactorEnabled = user.IsTotpEnabled
             }
         });
     }
@@ -843,6 +865,28 @@ public sealed class AuthController : ControllerBase
     {
         var value = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8));
         return string.Join('-', Enumerable.Range(0, 4).Select(i => value.Substring(i * 4, 4)));
+    }
+
+    private bool TryAcceptTotp(User user, string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(user.TotpSecret))
+        {
+            return false;
+        }
+
+        return _store.WriteAuth(() =>
+        {
+            var totp = new Totp(Base32Encoding.ToBytes(user.TotpSecret));
+            if (!totp.VerifyTotp(code, out var timeStepMatched, new VerificationWindow(previous: 1, future: 1))
+                || timeStepMatched <= user.LastTotpStep)
+            {
+                return false;
+            }
+
+            user.LastTotpStep = timeStepMatched;
+            _store.SaveUser(user);
+            return true;
+        });
     }
 
     private static string HashBackupCode(string code) =>

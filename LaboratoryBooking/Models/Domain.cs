@@ -29,6 +29,7 @@ public sealed class User
     public string? GoogleSubject { get; set; }
     public string? TotpSecret { get; set; }
     public bool IsTotpEnabled { get; set; }
+    public long LastTotpStep { get; set; } = -1;
     public List<string> BackupCodeHashes { get; set; } = [];
 }
 

@@ -53,6 +53,7 @@
       <button class="logout-button" id="logoutBtn">Chiqish</button>
       <button class="logout-button" id="logoutAllBtn">Barcha qurilmalardan chiqish</button>
       <button class="logout-button" id="setup2faBtn">TOTP 2FA sozlash</button>
+      <button class="logout-button" id="disable2faBtn" hidden>TOTP 2FA o‘chirish</button>
     </div>
   </aside>
 
@@ -206,6 +207,45 @@
           <button type="submit" class="primary-button">Bandlash</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="totpModal">
+    <div class="modal totp-modal">
+      <div class="modal-header">
+        <div><h2>TOTP 2FA</h2><p>Authenticator ilovasi bilan tasdiqlang</p></div>
+        <button type="button" class="close-button" id="closeTotpModal" aria-label="Yopish">×</button>
+      </div>
+      <form id="totpStartForm">
+        <label id="totpCurrentCodeField" hidden>Joriy TOTP kod
+          <input id="totpCurrentCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+        </label>
+        <p id="totpReconfigureNote" class="totp-help" hidden>Joriy TOTP kodini kiriting. Amaldagi 2FA o‘chmaydi; QR joriy authenticator kalitini qayta ko‘rsatadi.</p>
+        <div class="modal-actions">
+          <button type="button" class="secondary-button" id="cancelTotpSetup">Bekor qilish</button>
+          <button type="submit" class="primary-button">Davom etish</button>
+        </div>
+      </form>
+      <section id="totpProvision" class="totp-provision" hidden>
+        <p class="totp-help">QR kodni authenticator ilovasida skanerlang. Yangi TOTP kodi chiqqach tasdiqlang; avval ishlatilgan kod qayta qabul qilinmaydi.</p>
+        <img id="totpQrCode" class="totp-qr" alt="TOTP sozlash uchun QR kod">
+        <p class="totp-help">Qo‘lda kiritish kaliti: <code id="totpManualSecret" class="totp-manual-secret"></code></p>
+        <form id="totpVerifyForm">
+          <label>Authenticator kodi
+            <input id="totpVerifyCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+          </label>
+          <div class="modal-actions">
+            <button type="button" class="secondary-button" id="cancelTotpVerify">Bekor qilish</button>
+            <button type="submit" class="primary-button">Tasdiqlash</button>
+          </div>
+        </form>
+        <section id="totpBackupSection" class="totp-backup" hidden>
+          <h3>Zaxira kodlari</h3>
+          <p>Ularni xavfsiz joyda saqlang. Kodlar faqat bir marta ko‘rsatiladi.</p>
+          <pre id="totpBackupCodes"></pre>
+          <button type="button" class="primary-button" id="finishTotpSetup">Tayyor</button>
+        </section>
+      </section>
     </div>
   </div>
 

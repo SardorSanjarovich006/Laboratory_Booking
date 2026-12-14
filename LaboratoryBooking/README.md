@@ -62,6 +62,10 @@ Oqim Authorization Code + PKCE (S256), `openid email profile` scope, bir martali
   - `POST /api/auth/2fa/setup`
   - `POST /api/auth/2fa/verify`
   - `POST /api/auth/2fa/disable`
+- 2FA qayta sozlash uchun `setup` endpoint joriy TOTP kodini talab qiladi; parol tiklash yoqilgan 2FA'ni o‘chirmaydi.
+- TOTP kodining vaqt qadami saqlanadi; ishlatilgan yoki undan eski qadam qayta qabul qilinmaydi.
+- TOTP secret SQLite'da AES-GCM bilan shifrlanadi. `App__DataProtectionKey` `.env`da Base64 formatidagi 32 bayt kalit bo‘lishi kerak va ilova qayta ishga tushganda o‘zgarmasligi lozim. Eski ochiq secretlar birinchi ishga tushishda shu kalit bilan shifrlanadi.
+- QR kod server ichida yaratiladi; secret uchinchi tomon QR xizmatiga yuborilmaydi.
 - Login TOTP uchun kodni request body’dagi `totpCode` maydonida yuboradi; kod URL yoki loglarda ko‘rinmaydi.
 - 2FA yoqilganda bir martalik 10 ta zaxira kod ko‘rsatiladi. Ularning SHA-256 hash’lari saqlanadi; ishlatilgan kod qayta qabul qilinmaydi.
 - Parolni tiklash:
@@ -114,6 +118,7 @@ Maxfiy qiymatlarni `LaboratoryBooking/.env` fayliga yozing; u `.gitignore`da. Ma
 ```text
 GoogleOAuth__ClientId=...
 GoogleOAuth__ClientSecret=...
+App__DataProtectionKey=
 SEED__StudentPassword=
 SEED__LabAssistantPassword=
 SEED__DepartmentHeadPassword=
@@ -124,6 +129,18 @@ Smtp__Password=...
 Smtp__From=...
 App__PublicBaseUrl=https://your-host
 ```
+
+Kalit yaratish uchun PowerShell'da:
+
+```powershell
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$bytes = New-Object byte[] 32
+$rng.GetBytes($bytes)
+[Convert]::ToBase64String($bytes)
+$rng.Dispose()
+```
+
+Natijani faqat `.env` faylidagi `App__DataProtectionKey`ga joylang; yo‘qolsa yoki o‘zgarsa saqlangan TOTP secretlarini ochib bo‘lmaydi.
 
 Google OAuth uchun Google Cloud’dagi redirect URI `https://your-host/api/auth/google/callback` bilan mos bo‘lishi kerak. Parol tiklash va email tasdiqlash ishlashi uchun SMTP sozlamalari shart.
 

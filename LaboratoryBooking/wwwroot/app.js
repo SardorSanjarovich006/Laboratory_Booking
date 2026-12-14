@@ -189,6 +189,12 @@ function switchView(view) {
 document.querySelectorAll('.nav-item').forEach(button => button.addEventListener('click', () => switchView(button.dataset.view)));
 document.querySelectorAll('[data-view-link]').forEach(button => button.addEventListener('click', () => switchView(button.dataset.viewLink)));
 
+function updateTwoFactorButtons() {
+  const enabled = Boolean(state.user?.twoFactorEnabled);
+  document.getElementById('setup2faBtn').textContent = enabled ? 'TOTP 2FA QR ko‘rsatish' : 'TOTP 2FA sozlash';
+  document.getElementById('disable2faBtn').hidden = !enabled;
+}
+
 function applySession() {
   if (!state.user) {
     fetch('/api/auth/me', { credentials: 'same-origin' })
@@ -205,6 +211,7 @@ function applySession() {
   }
 
   document.getElementById('authScreen').classList.remove('open');
+  updateTwoFactorButtons();
   document.getElementById('profileRole').textContent = roleNames[state.user.role] || state.user.role;
   document.getElementById('profileName').textContent = state.user.fullName;
   const initials = state.user.fullName.split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
@@ -300,17 +307,87 @@ document.getElementById('passwordResetBtn').addEventListener('click', async () =
 });
 
 document.getElementById('setup2faBtn').addEventListener('click', async () => {
+  const enabled = Boolean(state.user?.twoFactorEnabled);
+  const modal = document.getElementById('totpModal');
+  const startForm = document.getElementById('totpStartForm');
+  const provision = document.getElementById('totpProvision');
+  document.getElementById('totpCurrentCodeField').hidden = !enabled;
+  document.getElementById('totpReconfigureNote').hidden = !enabled;
+  document.getElementById('totpCurrentCode').value = '';
+  document.getElementById('totpVerifyCode').value = '';
+  document.getElementById('totpQrCode').removeAttribute('src');
+  document.getElementById('totpManualSecret').textContent = '';
+  document.getElementById('totpBackupCodes').textContent = '';
+  document.getElementById('totpBackupSection').hidden = true;
+  document.getElementById('totpVerifyForm').hidden = false;
+  startForm.hidden = false;
+  provision.hidden = true;
+  modal.classList.add('open');
+});
+
+document.getElementById('totpStartForm').addEventListener('submit', async event => {
+  event.preventDefault();
   try {
-    const setup = await api('/api/auth/2fa/setup', { method: 'POST', body: '{}' });
-    alert(`Authenticator ilovasiga qo‘shing:\nSecret: ${setup.secret}\n\nQR uchun otpauth URI:\n${setup.otpauthUri}`);
-    const code = prompt('Authenticator ilovasidagi 6 raqamli kod:');
-    if (!code) return;
+    const enabled = Boolean(state.user?.twoFactorEnabled);
+    const currentCode = document.getElementById('totpCurrentCode').value.trim();
+    if (enabled && !currentCode) {
+      showToast('Joriy TOTP kodini kiriting');
+      return;
+    }
+
+    const setup = await api('/api/auth/2fa/setup', {
+      method: 'POST',
+      body: JSON.stringify({ currentCode: enabled ? currentCode : null })
+    });
+    document.getElementById('totpStartForm').hidden = true;
+    document.getElementById('totpProvision').hidden = false;
+    document.getElementById('totpQrCode').src = setup.qrCodeDataUrl;
+    document.getElementById('totpManualSecret').textContent = setup.secret;
+  } catch (error) {
+    showToast(error.message);
+  }
+});
+
+document.getElementById('totpVerifyForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  try {
+    const code = document.getElementById('totpVerifyCode').value.trim();
     const verified = await api('/api/auth/2fa/verify', {
       method: 'POST',
       body: JSON.stringify({ code })
     });
-    alert(`Zaxira kodlari (faqat bir marta ko‘rsatiladi):\n\n${verified.backupCodes.join('\n')}`);
+    state.user.twoFactorEnabled = verified.enabled;
+    updateTwoFactorButtons();
+    document.getElementById('totpVerifyForm').hidden = true;
+    document.getElementById('totpBackupCodes').textContent = verified.backupCodes.join('\n');
+    document.getElementById('totpBackupSection').hidden = false;
     showToast('TOTP 2FA yoqildi');
+  } catch (error) {
+    showToast(error.message);
+  }
+});
+
+function closeTotpModal() {
+  document.getElementById('totpModal').classList.remove('open');
+}
+
+document.getElementById('closeTotpModal').addEventListener('click', closeTotpModal);
+document.getElementById('cancelTotpSetup').addEventListener('click', closeTotpModal);
+document.getElementById('cancelTotpVerify').addEventListener('click', closeTotpModal);
+document.getElementById('finishTotpSetup').addEventListener('click', closeTotpModal);
+
+document.getElementById('disable2faBtn').addEventListener('click', async () => {
+  if (!confirm('TOTP 2FA o‘chirilsinmi?')) return;
+  const code = prompt('Authenticator ilovasidagi joriy 6 raqamli TOTP kodini kiriting:');
+  if (!code) return;
+  try {
+    const result = await api('/api/auth/2fa/disable', {
+      method: 'POST',
+      body: JSON.stringify({ code })
+    });
+    state.user.twoFactorEnabled = result.enabled;
+    updateTwoFactorButtons();
+    showToast(result.message);
   } catch (error) {
     showToast(error.message);
   }
