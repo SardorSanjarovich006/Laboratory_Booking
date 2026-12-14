@@ -41,7 +41,7 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
 
         var user = _store.Read(() =>
             _store.Users.TryGetValue(session.UserId, out var found) ? found : null);
-        if (user is null || !Enum.IsDefined(user.Role))
+        if (user is null || user.IsBlocked || !Enum.IsDefined(user.Role))
         {
             return Task.FromResult(AuthenticateResult.Fail("Session user is unavailable."));
         }
@@ -50,7 +50,8 @@ public sealed class SessionAuthenticationHandler : AuthenticationHandler<Authent
         {
             new Claim(ClaimTypes.NameIdentifier, user.Id),
             new Claim(ClaimTypes.Name, user.Username),
-            new Claim(ClaimTypes.Role, user.Role.ToString())
+            new Claim(ClaimTypes.Role, user.Role.ToString()),
+            new Claim("labreserve:session-id", session.SessionKey.ToString("N"))
         };
         var identity = new ClaimsIdentity(claims, Scheme.Name);
         var principal = new ClaimsPrincipal(identity);

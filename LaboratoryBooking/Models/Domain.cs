@@ -38,6 +38,7 @@ public sealed class User
     public bool IsTotpEnabled { get; set; }
     public long LastTotpStep { get; set; } = -1;
     public List<string> BackupCodeHashes { get; set; } = [];
+    public bool IsBlocked { get; set; }
 }
 
 public sealed class Equipment

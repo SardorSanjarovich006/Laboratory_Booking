@@ -13,15 +13,18 @@ public sealed class DemoController : ControllerBase
 {
     private readonly InMemoryStore _store;
     private readonly AbacPolicyService _policy;
+    private readonly SessionService _sessions;
     private readonly SecurityAuditService _audit;
 
     public DemoController(
         InMemoryStore store,
         AbacPolicyService policy,
+        SessionService sessions,
         SecurityAuditService audit)
     {
         _store = store;
         _policy = policy;
+        _sessions = sessions;
         _audit = audit;
     }
 
@@ -33,7 +36,8 @@ public sealed class DemoController : ControllerBase
         {
             x.Id,
             x.FullName,
-            Role = x.Role.ToString()
+            Role = x.Role.ToString(),
+            x.IsBlocked
         }).ToArray()));
     }
 
@@ -57,9 +61,10 @@ public sealed class DemoController : ControllerBase
             if (!_store.Users.TryGetValue(userId, out target))
                 return "missing";
             oldRole = target.Role;
-            if (oldRole == UserRole.DepartmentHead
+            if (!target.IsBlocked
+                && oldRole == UserRole.DepartmentHead
                 && request.Role != UserRole.DepartmentHead
-                && _store.Users.Values.Count(x => x.Role == UserRole.DepartmentHead) <= 1)
+                && _store.Users.Values.Count(x => x.Role == UserRole.DepartmentHead && !x.IsBlocked) <= 1)
                 return "last-head";
 
             target.Role = request.Role;
@@ -74,6 +79,106 @@ public sealed class DemoController : ControllerBase
 
         _audit.Record(HttpContext, requester.Id, "role.change", "success", $"target={target!.Id};from={oldRole};to={request.Role}");
         return Ok(new { message = "Foydalanuvchi roli yangilandi.", userId, role = request.Role.ToString() });
+    }
+
+    [HttpPost("users/{userId}/block")]
+    [Authorize(Policy = nameof(Permission.ManageRoles))]
+    public IActionResult BlockUser(string userId)
+    {
+        var requester = User.GetAuthenticatedUser();
+        if (string.Equals(requester.Id, userId, StringComparison.OrdinalIgnoreCase))
+        {
+            _audit.Record(HttpContext, requester.Id, "user.block", "denied", "self_block");
+            return StatusCode(403, new { message = "O‘zingizni bloklay olmaysiz." });
+        }
+
+        var result = _store.SetUserBlocked(userId, true);
+        if (!result.UserFound)
+        {
+            _audit.Record(HttpContext, requester.Id, "user.block", "denied", $"target={userId};user_not_found");
+            return NotFound(new { message = "Foydalanuvchi topilmadi." });
+        }
+
+        if (result.LastActiveDepartmentHead)
+        {
+            _audit.Record(HttpContext, requester.Id, "user.block", "denied", $"target={userId};last_active_head");
+            return BadRequest(new { message = "Tizimda kamida bitta faol kafedra mudiri qolishi kerak." });
+        }
+
+        _audit.Record(HttpContext, requester.Id, "user.block", "success", $"target={userId};revokedSessions={result.RevokedSessions}");
+        return Ok(new { userId, isBlocked = true, revokedSessions = result.RevokedSessions });
+    }
+
+    [HttpPost("users/{userId}/unblock")]
+    [Authorize(Policy = nameof(Permission.ManageRoles))]
+    public IActionResult UnblockUser(string userId)
+    {
+        var requester = User.GetAuthenticatedUser();
+        var result = _store.SetUserBlocked(userId, false);
+        if (!result.UserFound)
+        {
+            _audit.Record(HttpContext, requester.Id, "user.unblock", "denied", $"target={userId};user_not_found");
+            return NotFound(new { message = "Foydalanuvchi topilmadi." });
+        }
+
+        _audit.Record(HttpContext, requester.Id, "user.unblock", "success", $"target={userId}");
+        return Ok(new { userId, isBlocked = false });
+    }
+
+    [HttpGet("users/{userId}/sessions")]
+    [Authorize(Policy = nameof(Permission.ManageRoles))]
+    public IActionResult GetUserSessions(string userId)
+    {
+        var requester = User.GetAuthenticatedUser();
+        if (!_store.Read(() => _store.Users.ContainsKey(userId)))
+        {
+            _audit.Record(HttpContext, requester.Id, "sessions.view", "denied", $"target={userId};user_not_found");
+            return NotFound(new { message = "Foydalanuvchi topilmadi." });
+        }
+
+        var currentSessionId = User.FindFirst("labreserve:session-id")?.Value;
+        var sessions = _sessions.GetActiveSessionsForUser(userId)
+            .Select(session => new
+            {
+                session.SessionId,
+                session.CreatedAt,
+                session.ExpiresAt,
+                session.LastActivityAt,
+                IsCurrent = string.Equals(
+                    currentSessionId,
+                    session.SessionId.ToString("N"),
+                    StringComparison.Ordinal)
+            })
+            .ToArray();
+
+        _audit.Record(HttpContext, requester.Id, "sessions.view", "success", $"target={userId};count={sessions.Length}");
+        return Ok(sessions);
+    }
+
+    [HttpDelete("users/{userId}/sessions/{sessionId:guid}")]
+    [Authorize(Policy = nameof(Permission.ManageRoles))]
+    public IActionResult RevokeUserSession(string userId, Guid sessionId)
+    {
+        var requester = User.GetAuthenticatedUser();
+        if (!_store.Read(() => _store.Users.ContainsKey(userId)))
+        {
+            _audit.Record(HttpContext, requester.Id, "session.revoke", "denied", $"target={userId};user_not_found");
+            return NotFound(new { message = "Foydalanuvchi topilmadi." });
+        }
+
+        if (!_sessions.RevokeForUser(userId, sessionId))
+        {
+            _audit.Record(
+                HttpContext,
+                requester.Id,
+                "session.revoke",
+                "denied",
+                $"target={userId};session={sessionId:N};session_not_found");
+            return NotFound(new { message = "Faol sessiya topilmadi." });
+        }
+
+        _audit.Record(HttpContext, requester.Id, "session.revoke", "success", $"target={userId};session={sessionId:N}");
+        return NoContent();
     }
 
     [HttpGet("audit")]

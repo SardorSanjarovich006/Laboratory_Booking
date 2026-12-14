@@ -1,0 +1,29 @@
+@baseUrl = http://localhost:5090
+@adminCookie = replace-with-admin-session-cookie
+@targetUserId = student-1
+@sessionId = 00000000-0000-0000-0000-000000000000
+
+### Block a user and revoke their sessions
+POST {{baseUrl}}/api/users/{{targetUserId}}/block
+Cookie: LabReserve.Session={{adminCookie}}
+X-Requested-With: XMLHttpRequest
+Content-Type: application/json
+
+{}
+
+### Unblock a user
+POST {{baseUrl}}/api/users/{{targetUserId}}/unblock
+Cookie: LabReserve.Session={{adminCookie}}
+X-Requested-With: XMLHttpRequest
+Content-Type: application/json
+
+{}
+
+### List active sessions without returning session tokens
+GET {{baseUrl}}/api/users/{{targetUserId}}/sessions
+Cookie: LabReserve.Session={{adminCookie}}
+
+### Revoke one session
+DELETE {{baseUrl}}/api/users/{{targetUserId}}/sessions/{{sessionId}}
+Cookie: LabReserve.Session={{adminCookie}}
+X-Requested-With: XMLHttpRequest

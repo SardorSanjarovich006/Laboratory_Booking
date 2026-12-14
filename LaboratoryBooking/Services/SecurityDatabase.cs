@@ -70,7 +70,7 @@ public sealed class SecurityDatabase
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT Id, Username, FullName, PasswordHash, Role, Email, EmailVerified,
-                   GoogleSubject, TotpSecret, IsTotpEnabled, BackupCodeHashes, LastTotpStep
+                   GoogleSubject, TotpSecret, IsTotpEnabled, BackupCodeHashes, LastTotpStep, IsBlocked
             FROM Users
             """;
 
@@ -91,7 +91,8 @@ public sealed class SecurityDatabase
                 TotpSecret = reader.IsDBNull(8) ? null : _totpSecretProtector.Unprotect(reader.GetString(8), reader.GetString(0)),
                 IsTotpEnabled = reader.GetBoolean(9),
                 BackupCodeHashes = JsonSerializer.Deserialize<List<string>>(reader.GetString(10)) ?? [],
-                LastTotpStep = reader.GetInt64(11)
+                LastTotpStep = reader.GetInt64(11),
+                IsBlocked = reader.GetBoolean(12)
             });
         }
 
@@ -400,6 +401,36 @@ public sealed class SecurityDatabase
         SaveUser(connection, null, user);
     }
 
+    public (bool UserFound, int RevokedSessions) SetUserBlocked(string userId, bool isBlocked)
+    {
+        using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+
+        using var update = connection.CreateCommand();
+        update.Transaction = transaction;
+        update.CommandText = "UPDATE Users SET IsBlocked = $isBlocked WHERE Id = $userId";
+        update.Parameters.AddWithValue("$isBlocked", isBlocked);
+        update.Parameters.AddWithValue("$userId", userId);
+        if (update.ExecuteNonQuery() != 1)
+        {
+            transaction.Rollback();
+            return (false, 0);
+        }
+
+        var revokedSessions = 0;
+        if (isBlocked)
+        {
+            using var revoke = connection.CreateCommand();
+            revoke.Transaction = transaction;
+            revoke.CommandText = "DELETE FROM Sessions WHERE UserId = $userId";
+            revoke.Parameters.AddWithValue("$userId", userId);
+            revokedSessions = revoke.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
+        return (true, revokedSessions);
+    }
+
     public void SaveResetToken(string tokenHash, string userId, DateTimeOffset expiresAt)
     {
         using var connection = Open();
@@ -468,7 +499,8 @@ public sealed class SecurityDatabase
         return Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture) == 1;
     }
 
-    public void CreateSession(
+    public bool CreateSession(
+        Guid sessionId,
         string tokenHash,
         string userId,
         DateTimeOffset createdAt,
@@ -476,17 +508,30 @@ public sealed class SecurityDatabase
         DateTimeOffset lastActivityAt)
     {
         using var connection = Open();
+        using var transaction = connection.BeginTransaction();
+
         using var command = connection.CreateCommand();
+        command.Transaction = transaction;
         command.CommandText = """
-            INSERT INTO Sessions(TokenHash, UserId, CreatedAt, ExpiresAt, LastActivityAt)
-            VALUES ($tokenHash, $userId, $createdAt, $expiresAt, $lastActivityAt)
+            INSERT INTO Sessions(SessionId, TokenHash, UserId, CreatedAt, ExpiresAt, LastActivityAt)
+            SELECT $sessionId, $tokenHash, Id, $createdAt, $expiresAt, $lastActivityAt
+            FROM Users
+            WHERE Id = $userId AND IsBlocked = 0
             """;
+        command.Parameters.AddWithValue("$sessionId", sessionId.ToString("N"));
         command.Parameters.AddWithValue("$tokenHash", tokenHash);
         command.Parameters.AddWithValue("$userId", userId);
         command.Parameters.AddWithValue("$createdAt", FormatDatabaseTime(createdAt));
         command.Parameters.AddWithValue("$expiresAt", FormatDatabaseTime(expiresAt));
         command.Parameters.AddWithValue("$lastActivityAt", FormatDatabaseTime(lastActivityAt));
-        command.ExecuteNonQuery();
+        if (command.ExecuteNonQuery() != 1)
+        {
+            transaction.Rollback();
+            return false;
+        }
+
+        transaction.Commit();
+        return true;
     }
 
     public ServerSession? GetAndTouchSession(
@@ -500,12 +545,13 @@ public sealed class SecurityDatabase
         using var select = connection.CreateCommand();
         select.Transaction = transaction;
         select.CommandText = """
-            SELECT UserId, CreatedAt, ExpiresAt, LastActivityAt
+            SELECT SessionId, UserId, CreatedAt, ExpiresAt, LastActivityAt
             FROM Sessions
             WHERE TokenHash = $tokenHash
             """;
         select.Parameters.AddWithValue("$tokenHash", tokenHash);
 
+        string? sessionId = null;
         string? userId = null;
         DateTimeOffset createdAt = default;
         DateTimeOffset expiresAt = default;
@@ -514,14 +560,15 @@ public sealed class SecurityDatabase
         {
             if (reader.Read())
             {
-                userId = reader.GetString(0);
-                createdAt = ParseDatabaseTime(reader.GetString(1));
-                expiresAt = ParseDatabaseTime(reader.GetString(2));
-                lastActivityAt = ParseDatabaseTime(reader.GetString(3));
+                sessionId = reader.GetString(0);
+                userId = reader.GetString(1);
+                createdAt = ParseDatabaseTime(reader.GetString(2));
+                expiresAt = ParseDatabaseTime(reader.GetString(3));
+                lastActivityAt = ParseDatabaseTime(reader.GetString(4));
             }
         }
 
-        if (userId is null)
+        if (sessionId is null || userId is null)
         {
             transaction.Rollback();
             return null;
@@ -548,7 +595,7 @@ public sealed class SecurityDatabase
         }
 
         transaction.Commit();
-        return new ServerSession(rawToken, userId, createdAt, expiresAt, now);
+        return new ServerSession(Guid.ParseExact(sessionId, "N"), rawToken, userId, createdAt, expiresAt, now);
     }
 
     public void RevokeSession(string tokenHash)
@@ -567,6 +614,47 @@ public sealed class SecurityDatabase
         command.CommandText = "DELETE FROM Sessions WHERE UserId = $userId";
         command.Parameters.AddWithValue("$userId", userId);
         command.ExecuteNonQuery();
+    }
+
+    public IReadOnlyList<ActiveServerSession> GetActiveSessionsForUser(
+        string userId,
+        DateTimeOffset now,
+        DateTimeOffset idleCutoff)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT SessionId, CreatedAt, ExpiresAt, LastActivityAt
+            FROM Sessions
+            WHERE UserId = $userId AND ExpiresAt > $now AND LastActivityAt > $idleCutoff
+            ORDER BY LastActivityAt DESC
+            """;
+        command.Parameters.AddWithValue("$userId", userId);
+        command.Parameters.AddWithValue("$now", FormatDatabaseTime(now));
+        command.Parameters.AddWithValue("$idleCutoff", FormatDatabaseTime(idleCutoff));
+
+        using var reader = command.ExecuteReader();
+        var sessions = new List<ActiveServerSession>();
+        while (reader.Read())
+        {
+            sessions.Add(new ActiveServerSession(
+                Guid.ParseExact(reader.GetString(0), "N"),
+                ParseDatabaseTime(reader.GetString(1)),
+                ParseDatabaseTime(reader.GetString(2)),
+                ParseDatabaseTime(reader.GetString(3))));
+        }
+
+        return sessions;
+    }
+
+    public bool RevokeSessionForUser(string userId, Guid sessionId)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "DELETE FROM Sessions WHERE UserId = $userId AND SessionId = $sessionId";
+        command.Parameters.AddWithValue("$userId", userId);
+        command.Parameters.AddWithValue("$sessionId", sessionId.ToString("N"));
+        return command.ExecuteNonQuery() == 1;
     }
 
     private string? ConsumeOneTimeToken(string table, string tokenHash, DateTimeOffset now)
@@ -668,7 +756,8 @@ public sealed class SecurityDatabase
                 TotpSecret TEXT,
                 IsTotpEnabled INTEGER NOT NULL DEFAULT 0,
                 BackupCodeHashes TEXT NOT NULL DEFAULT '[]',
-                LastTotpStep INTEGER NOT NULL DEFAULT -1
+                LastTotpStep INTEGER NOT NULL DEFAULT -1,
+                IsBlocked INTEGER NOT NULL DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS PasswordResetTokens (
                 TokenHash TEXT PRIMARY KEY,
@@ -709,6 +798,7 @@ public sealed class SecurityDatabase
             CREATE INDEX IF NOT EXISTS IX_Bookings_Equipment_Time
                 ON Bookings(EquipmentId, StartAtUtc, EndAtUtc);
             CREATE TABLE IF NOT EXISTS Sessions (
+                SessionId TEXT NOT NULL UNIQUE,
                 TokenHash TEXT PRIMARY KEY,
                 UserId TEXT NOT NULL REFERENCES Users(Id) ON DELETE CASCADE,
                 CreatedAt TEXT NOT NULL,
@@ -745,15 +835,18 @@ public sealed class SecurityDatabase
         using var columnCheck = connection.CreateCommand();
         columnCheck.CommandText = "PRAGMA table_info(Users)";
         var hasLastTotpStep = false;
+        var hasIsBlocked = false;
         using (var reader = columnCheck.ExecuteReader())
         {
             while (reader.Read())
             {
-                if (string.Equals(reader.GetString(1), "LastTotpStep", StringComparison.OrdinalIgnoreCase))
+                var name = reader.GetString(1);
+                if (string.Equals(name, "LastTotpStep", StringComparison.OrdinalIgnoreCase))
                 {
                     hasLastTotpStep = true;
-                    break;
                 }
+                else if (string.Equals(name, "IsBlocked", StringComparison.OrdinalIgnoreCase))
+                    hasIsBlocked = true;
             }
         }
 
@@ -762,6 +855,47 @@ public sealed class SecurityDatabase
             using var alter = connection.CreateCommand();
             alter.CommandText = "ALTER TABLE Users ADD COLUMN LastTotpStep INTEGER NOT NULL DEFAULT -1";
             alter.ExecuteNonQuery();
+        }
+
+        if (!hasIsBlocked)
+        {
+            using var alter = connection.CreateCommand();
+            alter.CommandText = "ALTER TABLE Users ADD COLUMN IsBlocked INTEGER NOT NULL DEFAULT 0";
+            alter.ExecuteNonQuery();
+        }
+
+        using var sessionColumnCheck = connection.CreateCommand();
+        sessionColumnCheck.CommandText = "PRAGMA table_info(Sessions)";
+        var hasSessionId = false;
+        using (var reader = sessionColumnCheck.ExecuteReader())
+        {
+            while (reader.Read())
+            {
+                if (string.Equals(reader.GetString(1), "SessionId", StringComparison.OrdinalIgnoreCase))
+                {
+                    hasSessionId = true;
+                    break;
+                }
+            }
+        }
+
+        if (!hasSessionId)
+        {
+            using var alter = connection.CreateCommand();
+            alter.CommandText = "ALTER TABLE Sessions ADD COLUMN SessionId TEXT";
+            alter.ExecuteNonQuery();
+        }
+
+        using (var backfill = connection.CreateCommand())
+        {
+            backfill.CommandText = "UPDATE Sessions SET SessionId = lower(hex(randomblob(16))) WHERE SessionId IS NULL OR SessionId = ''";
+            backfill.ExecuteNonQuery();
+        }
+
+        using (var index = connection.CreateCommand())
+        {
+            index.CommandText = "CREATE UNIQUE INDEX IF NOT EXISTS IX_Sessions_SessionId ON Sessions(SessionId)";
+            index.ExecuteNonQuery();
         }
 
         SeedAuthorizationData(connection);
@@ -853,10 +987,10 @@ public sealed class SecurityDatabase
         command.CommandText = """
             INSERT INTO Users(
                 Id, Username, FullName, PasswordHash, Role, Email, EmailVerified,
-                GoogleSubject, TotpSecret, IsTotpEnabled, BackupCodeHashes, LastTotpStep)
+                GoogleSubject, TotpSecret, IsTotpEnabled, BackupCodeHashes, LastTotpStep, IsBlocked)
             VALUES (
                 $id, $username, $fullName, $passwordHash, $role, $email, $emailVerified,
-                $googleSubject, $totpSecret, $totpEnabled, $backupCodes, $lastTotpStep)
+                $googleSubject, $totpSecret, $totpEnabled, $backupCodes, $lastTotpStep, $isBlocked)
             ON CONFLICT(Id) DO UPDATE SET
                 Username = excluded.Username,
                 FullName = excluded.FullName,
@@ -868,7 +1002,8 @@ public sealed class SecurityDatabase
                 TotpSecret = excluded.TotpSecret,
                 IsTotpEnabled = excluded.IsTotpEnabled,
                 BackupCodeHashes = excluded.BackupCodeHashes,
-                LastTotpStep = excluded.LastTotpStep
+                LastTotpStep = excluded.LastTotpStep,
+                IsBlocked = excluded.IsBlocked
             """;
         command.Parameters.AddWithValue("$id", user.Id);
         command.Parameters.AddWithValue("$username", user.Username);
@@ -887,6 +1022,7 @@ public sealed class SecurityDatabase
         command.Parameters.AddWithValue("$totpEnabled", user.IsTotpEnabled);
         command.Parameters.AddWithValue("$backupCodes", JsonSerializer.Serialize(user.BackupCodeHashes));
         command.Parameters.AddWithValue("$lastTotpStep", user.LastTotpStep);
+        command.Parameters.AddWithValue("$isBlocked", user.IsBlocked);
         command.ExecuteNonQuery();
     }
 }

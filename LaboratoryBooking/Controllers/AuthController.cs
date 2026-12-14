@@ -231,6 +231,12 @@ public sealed class AuthController : ControllerBase
             return Unauthorized(new { message = "Login yoki parol noto‘g‘ri." });
         }
 
+        if (user.IsBlocked)
+        {
+            _audit.Record(HttpContext, user.Id, "auth.login", "denied", "blocked_account");
+            return Unauthorized(new { message = "Login yoki parol noto‘g‘ri." });
+        }
+
         if (user.IsTotpEnabled)
         {
             if (string.IsNullOrWhiteSpace(request.TotpCode))
@@ -272,9 +278,14 @@ public sealed class AuthController : ControllerBase
             }
         }
 
-        _security.ResetFailures(failureKey);
         Request.Cookies.TryGetValue("LabReserve.Session", out var oldSessionId);
-        _sessions.TryRotate(oldSessionId, user.Id, out var session);
+        if (!_sessions.TryRotate(oldSessionId, user.Id, out var session) || session is null)
+        {
+            _audit.Record(HttpContext, user.Id, "auth.login", "denied", "blocked_account");
+            return Unauthorized(new { message = "Login yoki parol noto‘g‘ri." });
+        }
+
+        _security.ResetFailures(failureKey);
         _audit.Record(HttpContext, user.Id, "auth.login", "success");
         Response.Cookies.Append("LabReserve.Session", session.Id, new CookieOptions
         {
@@ -808,8 +819,17 @@ public sealed class AuthController : ControllerBase
                 return GoogleOAuthDenied("verify_local_email_first", "unverified_local_email");
             }
 
+            if (user.IsBlocked)
+            {
+                return GoogleOAuthDenied("account_blocked", "blocked_account");
+            }
+
             Request.Cookies.TryGetValue("LabReserve.Session", out var oldSessionId);
-            _sessions.TryRotate(oldSessionId, user!.Id, out var session);
+            if (!_sessions.TryRotate(oldSessionId, user.Id, out var session) || session is null)
+            {
+                return GoogleOAuthDenied("account_blocked", "blocked_account");
+            }
+
             _audit.Record(HttpContext, user.Id, "auth.google", "success");
             Response.Cookies.Append("LabReserve.Session", session.Id, new CookieOptions
             {

@@ -171,7 +171,7 @@
         <div class="panel-header"><div><h2>Foydalanuvchilar va rollar</h2><p>Rollarni tayinlash va olib tashlash</p></div></div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Foydalanuvchi</th><th>Hozirgi rol</th><th>Yangi rol</th><th>Amal</th></tr></thead>
+            <thead><tr><th>Foydalanuvchi</th><th>Hozirgi rol</th><th>Holati</th><th>Yangi rol</th><th>Rol</th><th>Bloklash</th><th>Sessiyalar</th></tr></thead>
             <tbody id="userRoleTable"></tbody>
           </table>
         </div>
@@ -207,6 +207,21 @@
           <button type="submit" class="primary-button">Bandlash</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="sessionModalBackdrop">
+    <div class="modal session-modal">
+      <div class="modal-header">
+        <div><h2 id="sessionModalTitle">Faol sessiyalar</h2><p>Tokenlar ko‘rsatilmaydi; sessiyani bekor qilish keyingi so‘rovdan boshlab kuchga kiradi.</p></div>
+        <button type="button" class="close-button" id="closeSessionModal" aria-label="Yopish">×</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Yaratilgan</th><th>Oxirgi faollik</th><th>Tugash</th><th>Amal</th></tr></thead>
+          <tbody id="sessionTable"></tbody>
+        </table>
+      </div>
     </div>
   </div>
 

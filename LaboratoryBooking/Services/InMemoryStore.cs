@@ -126,6 +126,36 @@ public sealed class InMemoryStore
         }
     }
 
+    public (bool UserFound, bool LastActiveDepartmentHead, int RevokedSessions) SetUserBlocked(
+        string userId,
+        bool isBlocked)
+    {
+        lock (_sync)
+        {
+            if (!Users.TryGetValue(userId, out var user))
+            {
+                return (false, false, 0);
+            }
+
+            if (isBlocked
+                && !user.IsBlocked
+                && user.Role == UserRole.DepartmentHead
+                && Users.Values.Count(x => x.Role == UserRole.DepartmentHead && !x.IsBlocked) <= 1)
+            {
+                return (true, true, 0);
+            }
+
+            var result = _securityDatabase.SetUserBlocked(userId, isBlocked);
+            if (!result.UserFound)
+            {
+                return (false, false, 0);
+            }
+
+            user.IsBlocked = isBlocked;
+            return (true, false, result.RevokedSessions);
+        }
+    }
+
     public T Read<T>(Func<T> read)
     {
         lock (_sync)

@@ -4,7 +4,8 @@ const state = {
   bookings: [],
   certificates: [],
   users: [],
-  audit: []
+  audit: [],
+  sessionTarget: null
 };
 
 const roleNames = {
@@ -108,16 +109,46 @@ function renderUserManagement() {
     <tr>
       <td><strong>${escapeHtml(user.fullName)}</strong><br><small>${escapeHtml(user.id)}</small></td>
       <td>${escapeHtml(roleLabels[user.role] || user.role)}</td>
+      <td><span class="status-pill ${user.isBlocked ? 'danger' : 'success'}">${user.isBlocked ? 'Bloklangan' : 'Faol'}</span></td>
       <td><select class="role-select-inline" data-role-select="${escapeHtml(user.id)}" ${user.id === state.user.id ? 'disabled' : ''}>
         <option value="Student" ${user.role === 'Student' ? 'selected' : ''}>Talaba</option>
         <option value="LabAssistant" ${user.role === 'LabAssistant' ? 'selected' : ''}>Laborant</option>
         <option value="DepartmentHead" ${user.role === 'DepartmentHead' ? 'selected' : ''}>Kafedra mudiri</option>
       </select></td>
       <td><button class="action-button" data-role-save="${escapeHtml(user.id)}" ${user.id === state.user.id ? 'disabled' : ''}>Saqlash</button></td>
+      <td><button class="action-button ${user.isBlocked ? 'accept' : 'reject'}" data-user-block="${escapeHtml(user.id)}" data-blocked="${user.isBlocked}" ${user.id === state.user.id ? 'disabled' : ''}>${user.isBlocked ? 'Blokdan chiqarish' : 'Bloklash'}</button></td>
+      <td><button class="action-button" data-user-sessions="${escapeHtml(user.id)}">Sessiyalar</button></td>
     </tr>`).join('');
   document.getElementById('auditTable').innerHTML = state.audit.map(entry => `
     <tr><td>${escapeHtml(formatShort(entry.occurredAt))}</td><td>${escapeHtml(entry.userId || '—')}</td><td>${escapeHtml(entry.ipAddress || '—')}</td><td>${escapeHtml(entry.action)}</td><td>${escapeHtml(entry.outcome)}</td></tr>
   `).join('') || '<tr><td colspan="5">Audit hodisalari yo‘q</td></tr>';
+}
+
+async function showUserSessions(userId) {
+  const user = state.users.find(item => item.id === userId);
+  if (!user) return;
+
+  state.sessionTarget = userId;
+  document.getElementById('sessionModalTitle').textContent = `Faol sessiyalar: ${user.fullName}`;
+  await loadUserSessions();
+  document.getElementById('sessionModalBackdrop').classList.add('open');
+}
+
+async function loadUserSessions() {
+  if (!state.sessionTarget) return;
+  try {
+    const sessions = await api(`/api/users/${encodeURIComponent(state.sessionTarget)}/sessions`);
+    const target = document.getElementById('sessionTable');
+    target.innerHTML = sessions.map(session => `
+      <tr>
+        <td>${escapeHtml(formatShort(session.createdAt))}</td>
+        <td>${escapeHtml(formatShort(session.lastActivityAt))}${session.isCurrent ? ' · Joriy' : ''}</td>
+        <td>${escapeHtml(formatShort(session.expiresAt))}</td>
+        <td><button class="action-button reject" data-session-revoke="${escapeHtml(session.sessionId)}">Bekor qilish</button></td>
+      </tr>`).join('') || '<tr><td colspan="4">Faol sessiyalar yo‘q</td></tr>';
+  } catch (error) {
+    showToast(error.message);
+  }
 }
 
 function renderBookings() {
@@ -187,7 +218,7 @@ function switchView(view) {
   document.querySelectorAll('.view').forEach(x => x.classList.remove('active'));
   document.getElementById(`${view}View`).classList.add('active');
   document.querySelectorAll('.nav-item').forEach(x => x.classList.toggle('active', x.dataset.view === view));
-  document.getElementById('pageTitle').textContent = { dashboard:'Boshqaruv', equipment:'Jihozlar', bookings:'Bandlovlar', certificate:'Sertifikat', userManagement:'Rollar va audit' }[view];
+  document.getElementById('pageTitle').textContent = { dashboard:'Boshqaruv', equipment:'Jihozlar', bookings:'Bandlovlar', certificate:'Sertifikat', userManagement:'Foydalanuvchilar' }[view];
 }
 
 document.querySelectorAll('.nav-item').forEach(button => button.addEventListener('click', () => switchView(button.dataset.view)));
@@ -408,20 +439,57 @@ document.getElementById('logoutAllBtn').addEventListener('click', async () => {
 });
 
 document.getElementById('userRoleTable').addEventListener('click', async event => {
-  const button = event.target.closest('[data-role-save]');
+  const button = event.target.closest('[data-role-save], [data-user-block], [data-user-sessions]');
   if (!button) return;
-  const userId = button.dataset.roleSave;
-  const role = document.querySelector(`[data-role-select="${CSS.escape(userId)}"]`).value;
+  const userId = button.dataset.roleSave || button.dataset.userBlock || button.dataset.userSessions;
   try {
-    await api(`/api/users/${encodeURIComponent(userId)}/role`, {
-      method:'PUT',
-      body:JSON.stringify({ role })
-    });
-    showToast('Rol yangilandi');
-    await loadData();
+    if (button.hasAttribute('data-role-save')) {
+      const role = document.querySelector(`[data-role-select="${CSS.escape(userId)}"]`).value;
+      await api(`/api/users/${encodeURIComponent(userId)}/role`, {
+        method:'PUT',
+        body:JSON.stringify({ role })
+      });
+      showToast('Rol yangilandi');
+      await loadData();
+    } else if (button.hasAttribute('data-user-block')) {
+      const isBlocked = button.dataset.blocked === 'true';
+      if (!isBlocked && !confirm('Foydalanuvchini bloklab, barcha sessiyalarini bekor qilasizmi?')) return;
+      await api(`/api/users/${encodeURIComponent(userId)}/${isBlocked ? 'unblock' : 'block'}`, {
+        method:'POST',
+        body:'{}'
+      });
+      showToast(isBlocked ? 'Foydalanuvchi blokdan chiqarildi' : 'Foydalanuvchi bloklandi');
+      await loadData();
+    } else {
+      await showUserSessions(userId);
+    }
   } catch (error) {
     showToast(error.message);
   }
+});
+
+document.getElementById('sessionTable').addEventListener('click', async event => {
+  const button = event.target.closest('[data-session-revoke]');
+  if (!button || !state.sessionTarget) return;
+  try {
+    await api(`/api/users/${encodeURIComponent(state.sessionTarget)}/sessions/${encodeURIComponent(button.dataset.sessionRevoke)}`, {
+      method:'DELETE'
+    });
+    showToast('Sessiya bekor qilindi');
+    await loadUserSessions();
+  } catch (error) {
+    showToast(error.message);
+  }
+});
+
+function closeSessionModal() {
+  document.getElementById('sessionModalBackdrop').classList.remove('open');
+  state.sessionTarget = null;
+}
+
+document.getElementById('closeSessionModal').addEventListener('click', closeSessionModal);
+document.getElementById('sessionModalBackdrop').addEventListener('click', event => {
+  if (event.target.id === 'sessionModalBackdrop') closeSessionModal();
 });
 
 document.getElementById('logoutBtn').addEventListener('click', () => {

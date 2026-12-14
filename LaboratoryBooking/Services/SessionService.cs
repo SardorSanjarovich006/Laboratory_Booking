@@ -13,29 +13,31 @@ public sealed class SessionService
         _database = database;
     }
 
-    public ServerSession Create(string userId)
+    public bool TryRotate(string? existingId, string userId, out ServerSession? session)
     {
         var id = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
             .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        var sessionKey = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
-        var session = new ServerSession(id, userId, now, now.Add(_absoluteLifetime), now);
-        _database.CreateSession(
+        var newSession = new ServerSession(sessionKey, id, userId, now, now.Add(_absoluteLifetime), now);
+        if (!_database.CreateSession(
+            sessionKey,
             SecurityDatabase.HashOpaqueToken(id),
             userId,
-            session.CreatedAt,
-            session.ExpiresAt,
-            session.LastActivityAt);
-        return session;
-    }
+            newSession.CreatedAt,
+            newSession.ExpiresAt,
+            newSession.LastActivityAt))
+        {
+            session = null;
+            return false;
+        }
 
-    public bool TryRotate(string? existingId, string userId, out ServerSession session)
-    {
         if (!string.IsNullOrWhiteSpace(existingId))
         {
             Revoke(existingId);
         }
 
-        session = Create(userId);
+        session = newSession;
         return true;
     }
 
@@ -58,12 +60,28 @@ public sealed class SessionService
     public void Revoke(string id) =>
         _database.RevokeSession(SecurityDatabase.HashOpaqueToken(id));
 
+    public IReadOnlyList<ActiveServerSession> GetActiveSessionsForUser(string userId)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return _database.GetActiveSessionsForUser(userId, now, now.Subtract(_idleLifetime));
+    }
+
+    public bool RevokeForUser(string userId, Guid sessionId) =>
+        _database.RevokeSessionForUser(userId, sessionId);
+
     public void RevokeAllForUser(string userId) => _database.RevokeAllSessionsForUser(userId);
 }
 
 public sealed record ServerSession(
+    Guid SessionKey,
     string Id,
     string UserId,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset ExpiresAt,
+    DateTimeOffset LastActivityAt);
+
+public sealed record ActiveServerSession(
+    Guid SessionId,
     DateTimeOffset CreatedAt,
     DateTimeOffset ExpiresAt,
     DateTimeOffset LastActivityAt);

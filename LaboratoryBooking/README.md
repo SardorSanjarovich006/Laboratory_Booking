@@ -108,7 +108,7 @@ Javoblar `Content-Security-Policy` (`script-src 'self'`, TOTP QR uchun `img-src 
 | Bandlovni tasdiqlash/rad etish | Yo‘q | Yo‘q | Ha |
 | Jihozni berish/qaytarishni tasdiqlash | Yo‘q | Ha | Yo‘q |
 | Bandlovni bekor qilish | Faqat o‘zini | Yo‘q | Ha |
-| Rollarni boshqarish va audit jurnalini ko‘rish | Yo‘q | Yo‘q | Ha |
+| Rollar, foydalanuvchi bloklovi va sessiyalarni boshqarish; audit jurnalini ko‘rish | Yo‘q | Yo‘q | Ha |
 
 Barcha himoyalangan endpointlar markaziy authentication handler orqali serverdagi cookie sessiyasini tekshiradi; endpoint ruxsatlari authorization policy’larda belgilanadi. `X-User-Id` sarlavhasi ruxsat beruvchi sifatida ishlatilmaydi.
 
@@ -121,9 +121,20 @@ Obyekt darajasidagi tekshiruv:
 
 Har bir rol/obyekt qoidasi serverda tekshiriladi. Himoyalangan endpointlarda `X-User-Id` e’tiborga olinmaydi.
 
+## Foydalanuvchi va sessiyalarni boshqarish
+
+Kafedra mudiri foydalanuvchilar sahifasidan hisobni bloklashi yoki blokdan chiqarishi, faol sessiyalarini ko‘rishi va tanlangan sessiyani bekor qilishi mumkin. Bloklash SQLite tranzaksiyasida hisob holatini saqlaydi va shu foydalanuvchining barcha sessiyalarini bekor qiladi; login va yangi sessiya yaratish bloklangan hisob uchun rad etiladi. O‘zini bloklash va tizimdagi oxirgi faol kafedra mudirini bloklash mumkin emas.
+
+- `POST /api/users/{userId}/block`
+- `POST /api/users/{userId}/unblock`
+- `GET /api/users/{userId}/sessions`
+- `DELETE /api/users/{userId}/sessions/{sessionId}`
+
+Sessiya ro‘yxatida token yoki uning hash’i qaytarilmaydi. Bloklash, blokdan chiqarish, sessiyalarni ko‘rish va bekor qilish audit jurnaliga yoziladi.
+
 ## Audit va maxfiy sozlamalar
 
-Kirish, muvaffaqiyatsiz urinish, logout, rol o‘zgarishi va ruxsat rad etilishi SQLite `AuditEvents` jadvaliga vaqt, foydalanuvchi, IP, amal va natija bilan yoziladi. Audit jadvaliga parol, sessiya/reset tokeni yoki OAuth secret kiritilmaydi.
+Kirish, muvaffaqiyatsiz urinish, logout, rol o‘zgarishi, foydalanuvchi bloklovi, sessiya boshqaruvi va ruxsat rad etilishi SQLite `AuditEvents` jadvaliga vaqt, foydalanuvchi, IP, amal va natija bilan yoziladi. Audit jadvaliga parol, sessiya/reset tokeni yoki OAuth secret kiritilmaydi.
 
 Maxfiy qiymatlarni `LaboratoryBooking/.env` fayliga yozing; u `.gitignore`da. Maxfiy sozlamalar uchun `.env.example`da qiymatlar bo‘sh qoldirilgan:
 
