@@ -5,6 +5,8 @@ using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using OtpNet;
 using System.Net.Mail;
@@ -15,6 +17,9 @@ namespace LaboratoryBooking.Controllers;
 [Route("api/auth")]
 public sealed class AuthController : ControllerBase
 {
+    private const string GoogleOAuthStateCookieName = "LabReserve.GoogleOAuth.State";
+    private const string GoogleOAuthStateCookiePath = "/api/auth/google";
+
     private readonly InMemoryStore _store;
     private readonly GoogleOAuthStateService _oauthState;
     private readonly IConfigurationManager<OpenIdConnectConfiguration> _googleConfigurationManager;
@@ -55,6 +60,33 @@ public sealed class AuthController : ControllerBase
 
     private string GoogleCallbackUri() =>
         $"{(_configuration["App:PublicBaseUrl"] ?? $"{Request.Scheme}://{Request.Host}").TrimEnd('/')}/api/auth/google/callback";
+
+    private IActionResult GoogleOAuthDenied(string errorCode, string? auditReason = null)
+    {
+        _audit.Record(HttpContext, null, "auth.google", "denied", auditReason ?? errorCode);
+        return Redirect("/?oauth_error=" + Uri.EscapeDataString(errorCode));
+    }
+
+    private static CookieOptions GoogleOAuthStateCookieOptions() => new()
+    {
+        HttpOnly = true,
+        Secure = true,
+        SameSite = SameSiteMode.Lax,
+        IsEssential = true,
+        Path = GoogleOAuthStateCookiePath
+    };
+
+    private static bool FixedTimeStateEquals(string? left, string? right)
+    {
+        if (left is null || right is null)
+        {
+            return false;
+        }
+
+        var leftHash = SHA256.HashData(Encoding.UTF8.GetBytes(left));
+        var rightHash = SHA256.HashData(Encoding.UTF8.GetBytes(right));
+        return CryptographicOperations.FixedTimeEquals(leftHash, rightHash);
+    }
 
     private IActionResult LoginLocked(string failureKey)
     {
@@ -487,6 +519,7 @@ public sealed class AuthController : ControllerBase
         var clientId = _configuration["GoogleOAuth:ClientId"];
         if (string.IsNullOrWhiteSpace(clientId))
         {
+            _audit.Record(HttpContext, null, "auth.google", "denied", "configuration");
             return StatusCode(503, new
             {
                 message = "Google OAuth sozlanmagan. GoogleOAuth__ClientId va GoogleOAuth__ClientSecret muhit o‘zgaruvchilarini bering."
@@ -512,6 +545,12 @@ public sealed class AuthController : ControllerBase
         var authorizeUrl = "https://accounts.google.com/o/oauth2/v2/auth?"
             + string.Join("&", query.Select(x =>
                 $"{Uri.EscapeDataString(x.Key)}={Uri.EscapeDataString(x.Value ?? "")}"));
+
+        var cookieOptions = GoogleOAuthStateCookieOptions();
+        cookieOptions.Expires = pending.ExpiresAt;
+        cookieOptions.MaxAge = TimeSpan.FromMinutes(10);
+        Response.Cookies.Append(GoogleOAuthStateCookieName, pending.State, cookieOptions);
+
         return Redirect(authorizeUrl);
     }
 
@@ -522,58 +561,84 @@ public sealed class AuthController : ControllerBase
         [FromQuery] string? error,
         CancellationToken cancellationToken)
     {
+        Request.Cookies.TryGetValue(GoogleOAuthStateCookieName, out var browserState);
+        Response.Cookies.Delete(GoogleOAuthStateCookieName, GoogleOAuthStateCookieOptions());
+
         if (!string.IsNullOrWhiteSpace(error))
         {
+            _audit.Record(HttpContext, null, "auth.google", "denied", "provider_error");
             return Redirect("/?oauth_error=" + Uri.EscapeDataString(error));
         }
 
         if (string.IsNullOrWhiteSpace(code)
             || string.IsNullOrWhiteSpace(state)
+            || !FixedTimeStateEquals(state, browserState)
             || !_oauthState.TryConsume(state, out var pending)
             || pending is null)
         {
-            return Redirect("/?oauth_error=invalid_state");
+            return GoogleOAuthDenied("invalid_state");
         }
 
         var clientId = _configuration["GoogleOAuth:ClientId"];
         var clientSecret = _configuration["GoogleOAuth:ClientSecret"];
         if (string.IsNullOrWhiteSpace(clientId) || string.IsNullOrWhiteSpace(clientSecret))
         {
-            return Redirect("/?oauth_error=configuration");
+            return GoogleOAuthDenied("configuration");
         }
 
         var callback = GoogleCallbackUri();
 
         var httpClient = _httpClientFactory.CreateClient();
-        using var tokenResponse = await httpClient.PostAsync(
-            "https://oauth2.googleapis.com/token",
-            new FormUrlEncodedContent(new Dictionary<string, string>
-            {
-                ["client_id"] = clientId,
-                ["client_secret"] = clientSecret,
-                ["code"] = code,
-                ["code_verifier"] = pending.CodeVerifier,
-                ["grant_type"] = "authorization_code",
-                ["redirect_uri"] = callback
-            }),
-            cancellationToken);
-
-        if (!tokenResponse.IsSuccessStatusCode)
+        HttpResponseMessage tokenResponse;
+        try
         {
-            return Redirect("/?oauth_error=token_exchange");
+            tokenResponse = await httpClient.PostAsync(
+                "https://oauth2.googleapis.com/token",
+                new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["client_id"] = clientId,
+                    ["client_secret"] = clientSecret,
+                    ["code"] = code,
+                    ["code_verifier"] = pending.CodeVerifier,
+                    ["grant_type"] = "authorization_code",
+                    ["redirect_uri"] = callback
+                }),
+                cancellationToken);
+        }
+        catch (HttpRequestException)
+        {
+            return GoogleOAuthDenied("token_exchange");
         }
 
-        await using var tokenStream = await tokenResponse.Content.ReadAsStreamAsync(cancellationToken);
-        using var tokenJson = await JsonDocument.ParseAsync(tokenStream, cancellationToken: cancellationToken);
-        if (!tokenJson.RootElement.TryGetProperty("id_token", out var idTokenElement))
+        using var tokenResponseScope = tokenResponse;
+        if (!tokenResponseScope.IsSuccessStatusCode)
         {
-            return Redirect("/?oauth_error=no_id_token");
+            return GoogleOAuthDenied("token_exchange");
+        }
+
+        await using var tokenStream = await tokenResponseScope.Content.ReadAsStreamAsync(cancellationToken);
+        JsonDocument tokenJsonDocument;
+        try
+        {
+            tokenJsonDocument = await JsonDocument.ParseAsync(tokenStream, cancellationToken: cancellationToken);
+        }
+        catch (JsonException)
+        {
+            return GoogleOAuthDenied("token_exchange");
+        }
+
+        using var tokenJson = tokenJsonDocument;
+        if (tokenJson.RootElement.ValueKind != JsonValueKind.Object
+            || !tokenJson.RootElement.TryGetProperty("id_token", out var idTokenElement)
+            || idTokenElement.ValueKind != JsonValueKind.String)
+        {
+            return GoogleOAuthDenied("no_id_token", "invalid_id_token");
         }
 
         var idToken = idTokenElement.GetString();
         if (string.IsNullOrWhiteSpace(idToken))
         {
-            return Redirect("/?oauth_error=no_id_token");
+            return GoogleOAuthDenied("no_id_token", "invalid_id_token");
         }
 
         try
@@ -601,7 +666,7 @@ public sealed class AuthController : ControllerBase
             var nonce = principal.FindFirst("nonce")?.Value;
             if (!string.Equals(nonce, pending.Nonce, StringComparison.Ordinal))
             {
-                return Redirect("/?oauth_error=invalid_nonce");
+                return GoogleOAuthDenied("invalid_nonce");
             }
 
             var subject = principal.FindFirst("sub")?.Value;
@@ -611,12 +676,12 @@ public sealed class AuthController : ControllerBase
             if (string.IsNullOrWhiteSpace(subject)
                 || !string.Equals(emailVerified, "true", StringComparison.OrdinalIgnoreCase))
             {
-                return Redirect("/?oauth_error=unverified_identity");
+                return GoogleOAuthDenied("unverified_identity");
             }
 
             if (string.IsNullOrWhiteSpace(email))
             {
-                return Redirect("/?oauth_error=missing_email");
+                return GoogleOAuthDenied("missing_email");
             }
 
             User? user = null;
@@ -674,8 +739,7 @@ public sealed class AuthController : ControllerBase
 
             if (linkRejected || user is null)
             {
-                _audit.Record(HttpContext, null, "auth.google", "denied", "email is not verified on existing account");
-                return Redirect("/?oauth_error=verify_local_email_first");
+                return GoogleOAuthDenied("verify_local_email_first", "unverified_local_email");
             }
 
             Request.Cookies.TryGetValue("LabReserve.Session", out var oldSessionId);
@@ -693,7 +757,15 @@ public sealed class AuthController : ControllerBase
         }
         catch (SecurityTokenException)
         {
-            return Redirect("/?oauth_error=invalid_id_token");
+            return GoogleOAuthDenied("invalid_id_token");
+        }
+        catch (ArgumentException)
+        {
+            return GoogleOAuthDenied("invalid_id_token");
+        }
+        catch (FormatException)
+        {
+            return GoogleOAuthDenied("invalid_id_token");
         }
     }
 
