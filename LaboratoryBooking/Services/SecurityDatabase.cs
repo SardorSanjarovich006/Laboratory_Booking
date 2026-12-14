@@ -131,6 +131,20 @@ public sealed class SecurityDatabase
     public string? ConsumeResetToken(string tokenHash, DateTimeOffset now)
         => ConsumeOneTimeToken("PasswordResetTokens", tokenHash, now);
 
+    public string? GetResetTokenUserId(string tokenHash, DateTimeOffset now)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT UserId
+            FROM PasswordResetTokens
+            WHERE TokenHash = $hash AND Consumed = 0 AND ExpiresAt > $now
+            """;
+        command.Parameters.AddWithValue("$hash", tokenHash);
+        command.Parameters.AddWithValue("$now", now.ToString("O"));
+        return command.ExecuteScalar() as string;
+    }
+
     private string? ConsumeOneTimeToken(string table, string tokenHash, DateTimeOffset now)
     {
         using var connection = Open();

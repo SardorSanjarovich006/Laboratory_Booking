@@ -29,6 +29,9 @@ public sealed class OneTimeTokenService
     public string? ConsumePasswordResetToken(string token) =>
         _database.ConsumeResetToken(SecurityDatabase.HashOpaqueToken(token), DateTimeOffset.UtcNow);
 
+    public string? GetPasswordResetTokenUserId(string token) =>
+        _database.GetResetTokenUserId(SecurityDatabase.HashOpaqueToken(token), DateTimeOffset.UtcNow);
+
     public string? ConsumeEmailVerificationToken(string token) =>
         _database.ConsumeEmailVerificationToken(SecurityDatabase.HashOpaqueToken(token), DateTimeOffset.UtcNow);
 }

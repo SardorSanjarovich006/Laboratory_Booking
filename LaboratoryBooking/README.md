@@ -28,7 +28,7 @@ Parollar BCrypt work factor 12 bilan hash qilinadi va SQLite `Users.PasswordHash
 - `POST /api/auth/login`
 - `POST /api/auth/email/verify`
 
-Parol kamida 10 belgi bo‘lishi va keng tarqalgan parollar ro‘yxatida bo‘lmasligi kerak. SQLite fayli `data/laboratory-booking.db`da yaratiladi.
+Parol kamida 10 belgi bo‘lishi, keng tarqalgan parollar ro‘yxatida bo‘lmasligi va login/email qismini o‘z ichiga olmasligi kerak. Ro‘yxat `Resources/common-passwords.txt` faylidan ilova ishga tushganda bir marta xotiraga yuklanadi; bo‘sh qatorlar va `#` bilan boshlangan izohlar e’tiborga olinmaydi. Repodagi ro‘yxat 14 ta boshlang‘ich namunadan iborat; production’da tashkilotingiz tasdiqlagan to‘liq ro‘yxat bilan almashtiring. SQLite fayli `data/laboratory-booking.db`da yaratiladi.
 
 ## ABAC: xavfsizlik instruktaji
 

@@ -123,7 +123,7 @@ public sealed class AuthController : ControllerBase
             return BadRequest(new { message = "Login kamida 3 ta belgidan iborat bo‘lishi kerak." });
         }
 
-        var passwordCheck = _passwordPolicy.Validate(request.Password);
+        var passwordCheck = _passwordPolicy.Validate(request.Password, request.Username, request.Email);
         if (!passwordCheck.Valid)
         {
             return BadRequest(new { message = passwordCheck.Error });
@@ -443,15 +443,12 @@ public sealed class AuthController : ControllerBase
     [HttpPost("password/reset-confirm")]
     public IActionResult PasswordResetConfirm([FromBody] PasswordResetConfirmRequest request)
     {
-        var passwordCheck = string.IsNullOrWhiteSpace(request.NewPassword)
-            ? (Valid: false, Error: "Yangi parolni kiriting.")
-            : _passwordPolicy.Validate(request.NewPassword);
-        if (string.IsNullOrWhiteSpace(request.Token) || !passwordCheck.Valid)
+        if (string.IsNullOrWhiteSpace(request.Token))
         {
-            return BadRequest(new { message = passwordCheck.Error ?? "Tiklash tokenini kiriting." });
+            return BadRequest(new { message = "Tiklash tokenini kiriting." });
         }
 
-        var userId = _tokens.ConsumePasswordResetToken(request.Token);
+        var userId = _tokens.GetPasswordResetTokenUserId(request.Token);
         if (userId is null)
         {
             return BadRequest(new { message = "Tiklash tokeni noto‘g‘ri yoki muddati tugagan." });
@@ -461,6 +458,19 @@ public sealed class AuthController : ControllerBase
         if (user is null)
         {
             return BadRequest(new { message = "Foydalanuvchi topilmadi." });
+        }
+
+        var passwordCheck = string.IsNullOrWhiteSpace(request.NewPassword)
+            ? (Valid: false, Error: "Yangi parolni kiriting.")
+            : _passwordPolicy.Validate(request.NewPassword, user.Username, user.Email);
+        if (!passwordCheck.Valid)
+        {
+            return BadRequest(new { message = passwordCheck.Error });
+        }
+
+        if (!string.Equals(_tokens.ConsumePasswordResetToken(request.Token), userId, StringComparison.Ordinal))
+        {
+            return BadRequest(new { message = "Tiklash tokeni noto‘g‘ri yoki muddati tugagan." });
         }
 
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword, workFactor: 12);
