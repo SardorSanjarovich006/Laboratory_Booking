@@ -119,3 +119,5 @@ static void LoadLocalEnvironmentFile(string contentRoot)
         }
     }
 }
+
+public partial class Program { }
