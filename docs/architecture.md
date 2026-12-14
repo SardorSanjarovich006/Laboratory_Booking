@@ -12,6 +12,17 @@ sequenceDiagram
     participant Store as User/Session servislari
     participant DB as SQLite
 
+    opt Yangi talaba hisobi
+        User->>UI: Login, email va parolni kiritish
+        UI->>API: POST /api/auth/register + role=Student
+        API->>API: Rol va parol siyosatini tekshirish, yaroqsiz so‘rovni rad etish
+        Note over API: Keyingi qadamlar faqat muvaffaqiyatli tekshiruvdan so‘ng bajariladi
+        API->>API: BCrypt work factor 12 bilan xeshlash
+        API->>Store: Talaba va nofaol boshlang‘ich sertifikat yaratish
+        Store->>DB: Foydalanuvchini va sertifikatni saqlash
+        API-->>UI: Hisob yaratildi, email tasdig‘i SMTP sozlamasiga bog‘liq
+    end
+
     User->>UI: Login va parolni kiritish
     UI->>API: POST /api/auth/login + X-Requested-With
     API->>Store: Login bo‘yicha foydalanuvchini izlash
@@ -21,7 +32,7 @@ sequenceDiagram
         API-->>UI: 401 / 429, sessiya berilmaydi
     else Parol noto‘g‘ri
         API->>Store: IP + normallashtirilgan login urinishini hisoblash
-        API-->>UI: 401; limitga yetganda 429
+        API-->>UI: 401, limitga yetganda 429
     else Parol to‘g‘ri va TOTP yoqilgan
         UI->>API: TOTP yoki bir martalik backup kod bilan tasdiqlash
         API->>Store: TOTP time-step / backup hash tekshirish
@@ -38,7 +49,7 @@ sequenceDiagram
         Store->>DB: Tokenning SHA-256 hash’ini va sessiya muddatlarini saqlash
         API-->>UI: Set-Cookie LabReserve.Session (HttpOnly, Secure, SameSite=Lax)
     end
-    UI->>API: Himoyalangan so‘rov; cookie yuboriladi
+    UI->>API: Himoyalangan so‘rov va cookie yuboriladi
     API->>Store: Cookie tokenining hash’i bilan sessiyani tekshirish
     Store->>DB: Sessiya, idle va absolute expiry holatini tekshirish
     API-->>UI: Faqat faol sessiyaga ruxsat
@@ -59,12 +70,12 @@ sequenceDiagram
     User->>Browser: Google bilan kirish
     Browser->>API: GET /api/auth/google
     API->>API: State, nonce, code_verifier va S256 challenge yaratish
-    API-->>Browser: 10 daqiqalik HttpOnly/Secure/Lax state cookie; Google'ga redirect
+    API-->>Browser: 10 daqiqalik HttpOnly/Secure/Lax state cookie va Google'ga redirect
     Browser->>Google: Authorization Code + PKCE challenge, state, nonce
     Google-->>Browser: Callback code + state
     Browser->>API: GET /api/auth/google/callback?code&state + state cookie
     API->>API: Cookie va query state'ni constant-time solishtirib, pending flow'ni iste’mol qilish
-    Note over API: Cookie callback boshida o‘chiriladi; state bir martalik
+    Note over API: Cookie callback boshida o‘chiriladi va state bir martalik
     alt Provider xatosi yoki state mos emas
         API->>DB: OAuth rad etish sababini audit qilish
         API-->>Browser: Lokal / sahifaga xato bilan redirect
@@ -98,7 +109,7 @@ sequenceDiagram
     User->>UI: 2FA sozlashni boshlash
     UI->>API: POST /api/auth/2fa/setup
     alt 2FA allaqachon yoqilgan
-        API-->>UI: Joriy TOTP talab qilinadi; eski secret o‘zgartirilmaydi
+        API-->>UI: Joriy TOTP talab qilinadi, eski secret o‘zgartirilmaydi
         User->>Authenticator: Joriy kodni ko‘rish
         UI->>API: Setup so‘rovi + joriy kod
         API->>DB: Saqlangan shifrlangan secretni o‘qish
@@ -114,7 +125,7 @@ sequenceDiagram
     UI->>API: POST /api/auth/2fa/verify
     API->>DB: Kodni tekshirish va oxirgi qabul qilingan time-step’ni saqlash
     alt Kod noto‘g‘ri yoki step qayta ishlatilgan
-        API-->>UI: 401; 2FA yoqilmaydi
+        API-->>UI: 401, 2FA yoqilmaydi
     else Kod yaroqli
         API->>DB: 2FA yoqilgan holati va backup kodlarining hash’larini saqlash
         API-->>UI: 10 ta bir martalik backup kod (faqat shu javobda)
@@ -122,7 +133,7 @@ sequenceDiagram
     opt 2FA o‘chirish
         User->>UI: O‘chirish + joriy TOTP yuborish
         UI->>API: POST /api/auth/2fa/disable
-        API->>DB: Kodni tekshirish; secret va backup hash’larini o‘chirish
+        API->>DB: Kodni tekshirish va secret hamda backup hash’larini o‘chirish
         API-->>UI: 2FA o‘chirildi
     end
 ```
@@ -150,7 +161,7 @@ sequenceDiagram
             API->>DB: Faqat token SHA-256 hash’i, user, 15 daqiqalik expiry saqlash
             API->>Email: Reset havolasini yuborish
         else Email hisobga tegishli emas
-            Note over API: Token yaratilmaydi; hisob mavjudligini oshkor qilmaslik
+            Note over API: Token yaratilmaydi, hisob mavjudligini oshkor qilmaslik
         end
         API-->>Browser: Bir xil umumiy javob
     end
@@ -159,7 +170,7 @@ sequenceDiagram
     API->>DB: Token hash’i, expiry va ishlatilmagan holatini tekshirish
     API->>API: Parol siyosatini tekshirish
     alt Token yoki parol yaroqsiz
-        API-->>Browser: Xato; parol o‘zgarmaydi
+        API-->>Browser: Xato, parol o‘zgarmaydi
     else Token yaroqli
         API->>DB: Tokenni bir marta iste’mol qilish va BCrypt hash’ni yangilash
         API->>DB: Foydalanuvchining barcha sessiyalarini bekor qilish
