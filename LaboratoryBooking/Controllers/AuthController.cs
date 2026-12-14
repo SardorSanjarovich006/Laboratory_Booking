@@ -17,6 +17,7 @@ public sealed class AuthController : ControllerBase
 {
     private readonly InMemoryStore _store;
     private readonly GoogleOAuthStateService _oauthState;
+    private readonly IConfigurationManager<OpenIdConnectConfiguration> _googleConfigurationManager;
     private readonly IConfiguration _configuration;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly SecurityProtectionService _security;
@@ -29,6 +30,7 @@ public sealed class AuthController : ControllerBase
     public AuthController(
         InMemoryStore store,
         GoogleOAuthStateService oauthState,
+        IConfigurationManager<OpenIdConnectConfiguration> googleConfigurationManager,
         IConfiguration configuration,
         IHttpClientFactory httpClientFactory,
         SecurityProtectionService security,
@@ -40,6 +42,7 @@ public sealed class AuthController : ControllerBase
     {
         _store = store;
         _oauthState = oauthState;
+        _googleConfigurationManager = googleConfigurationManager;
         _configuration = configuration;
         _httpClientFactory = httpClientFactory;
         _security = security;
@@ -575,15 +578,11 @@ public sealed class AuthController : ControllerBase
 
         try
         {
-            const string metadataAddress = "https://accounts.google.com/.well-known/openid-configuration";
-            var configurationManager = new ConfigurationManager<OpenIdConnectConfiguration>(
-                metadataAddress,
-                new OpenIdConnectConfigurationRetriever());
-            var configuration = await configurationManager.GetConfigurationAsync(cancellationToken);
+            var configuration = await _googleConfigurationManager.GetConfigurationAsync(cancellationToken);
 
             var validationParameters = new TokenValidationParameters
             {
-                ValidIssuer = "https://accounts.google.com",
+                ValidIssuers = ["https://accounts.google.com", "accounts.google.com"],
                 ValidAudience = clientId,
                 ValidAlgorithms = [SecurityAlgorithms.RsaSha256],
                 IssuerSigningKeys = configuration.SigningKeys,
@@ -597,6 +596,7 @@ public sealed class AuthController : ControllerBase
             };
 
             var handler = new JwtSecurityTokenHandler();
+            handler.MapInboundClaims = false;
             var principal = handler.ValidateToken(idToken, validationParameters, out _);
             var nonce = principal.FindFirst("nonce")?.Value;
             if (!string.Equals(nonce, pending.Nonce, StringComparison.Ordinal))

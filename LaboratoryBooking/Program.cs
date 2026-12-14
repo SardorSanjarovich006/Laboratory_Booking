@@ -1,5 +1,7 @@
 using LaboratoryBooking.Models;
 using LaboratoryBooking.Services;
+using Microsoft.IdentityModel.Protocols;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -9,6 +11,10 @@ builder.Configuration.AddEnvironmentVariables();
 builder.Services.AddControllers().AddJsonOptions(options =>
     options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddOpenApi();
+builder.Services.AddSingleton<IConfigurationManager<OpenIdConnectConfiguration>>(_ =>
+    new ConfigurationManager<OpenIdConnectConfiguration>(
+        "https://accounts.google.com/.well-known/openid-configuration",
+        new OpenIdConnectConfigurationRetriever()));
 builder.Services.AddSingleton<SecurityDatabase>();
 builder.Services.AddSingleton<InMemoryStore>();
 builder.Services.AddSingleton<AbacPolicyService>();
