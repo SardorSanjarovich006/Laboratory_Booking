@@ -1,5 +1,7 @@
 ﻿using LaboratoryBooking.Models;
+using LaboratoryBooking.Authorization;
 using LaboratoryBooking.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
@@ -15,6 +17,7 @@ using System.Net.Mail;
 namespace LaboratoryBooking.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/auth")]
 public sealed class AuthController : ControllerBase
 {
@@ -102,6 +105,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPost("register")]
+    [AllowAnonymous]
     public async Task<IActionResult> Register([FromBody] RegisterRequest request, CancellationToken cancellationToken)
     {
         if (request.Role != UserRole.Student)
@@ -199,6 +203,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPost("login")]
+    [AllowAnonymous]
     public IActionResult Login([FromBody] LoginRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrWhiteSpace(request.Password))
@@ -297,7 +302,7 @@ public sealed class AuthController : ControllerBase
     [HttpPost("2fa/setup")]
     public IActionResult SetupTotp([FromBody] TotpSetupRequest request)
     {
-        var user = GetCookieUser();
+        var user = GetAuthenticatedUser();
         if (user is null)
         {
             return Unauthorized(new { message = "Avval tizimga kiring." });
@@ -347,7 +352,7 @@ public sealed class AuthController : ControllerBase
     [HttpPost("2fa/verify")]
     public IActionResult VerifyTotp([FromBody] TotpVerifyRequest request)
     {
-        var user = GetCookieUser();
+        var user = GetAuthenticatedUser();
         if (user is null)
         {
             return Unauthorized(new { message = "Avval tizimga kiring." });
@@ -386,7 +391,7 @@ public sealed class AuthController : ControllerBase
     [HttpPost("2fa/disable")]
     public IActionResult DisableTotp([FromBody] TotpVerifyRequest request)
     {
-        var user = GetCookieUser();
+        var user = GetAuthenticatedUser();
         if (user is null)
         {
             return Unauthorized(new { message = "Avval tizimga kiring." });
@@ -420,6 +425,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPost("password/reset-request")]
+    [AllowAnonymous]
     public async Task<IActionResult> PasswordResetRequest(
         [FromBody] PasswordResetRequest request,
         CancellationToken cancellationToken)
@@ -462,6 +468,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPost("password/reset-confirm")]
+    [AllowAnonymous]
     public IActionResult PasswordResetConfirm([FromBody] PasswordResetConfirmRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.Token))
@@ -507,6 +514,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpPost("email/verify")]
+    [AllowAnonymous]
     public IActionResult VerifyEmail([FromBody] EmailVerificationRequest request)
     {
         var userId = _tokens.ConsumeEmailVerificationToken(request.Token);
@@ -557,24 +565,20 @@ public sealed class AuthController : ControllerBase
         }
     }
 
-    private User? GetCookieUser()
+    private User? GetAuthenticatedUser()
     {
-        if (!Request.Cookies.TryGetValue("LabReserve.Session", out var sessionId)
-            || !_sessions.TryGet(sessionId, out var session)
-            || session is null)
-        {
-            _audit.Record(HttpContext, null, "authorization.authenticated_action", "denied");
-            return null;
-        }
-        var user = _store.Read(() => _store.Users.TryGetValue(session.UserId, out var found) ? found : null);
+        var current = User.GetAuthenticatedUser();
+        var user = _store.Read(() =>
+            _store.Users.TryGetValue(current.Id, out var found) ? found : null);
         if (user is null)
         {
-            _audit.Record(HttpContext, null, "authorization.authenticated_action", "denied");
+            _audit.Record(HttpContext, current.Id, "authorization.authenticated_action", "denied");
         }
         return user;
     }
 
     [HttpGet("google")]
+    [AllowAnonymous]
     public IActionResult GoogleLogin()
     {
         var clientId = _configuration["GoogleOAuth:ClientId"];
@@ -616,6 +620,7 @@ public sealed class AuthController : ControllerBase
     }
 
     [HttpGet("google/callback")]
+    [AllowAnonymous]
     public async Task<IActionResult> GoogleCallback(
         [FromQuery] string? code,
         [FromQuery] string? state,
@@ -833,18 +838,10 @@ public sealed class AuthController : ControllerBase
     [HttpGet("me")]
     public IActionResult Me()
     {
-        if (!Request.Cookies.TryGetValue("LabReserve.Session", out var sessionId)
-            || !_sessions.TryGet(sessionId, out var session)
-            || session is null)
-        {
-            _audit.Record(HttpContext, null, "auth.me", "denied");
-            return Unauthorized(new { message = "Tizimga kirilmagan." });
-        }
-
-        var user = _store.Read(() => _store.Users.TryGetValue(session.UserId, out var found) ? found : null);
+        var user = GetAuthenticatedUser();
         if (user is null)
         {
-            return Unauthorized(new { message = "Sessiya topilmadi." });
+            return Unauthorized(new { message = "Tizimga kirilgan foydalanuvchi topilmadi." });
         }
 
         return Ok(new
@@ -863,7 +860,7 @@ public sealed class AuthController : ControllerBase
     [HttpPost("logout")]
     public IActionResult Logout()
     {
-        var user = GetCookieUser();
+        var user = GetAuthenticatedUser();
         if (Request.Cookies.TryGetValue("LabReserve.Session", out var sessionId))
         {
             _sessions.Revoke(sessionId);
@@ -883,7 +880,7 @@ public sealed class AuthController : ControllerBase
     [HttpPost("logout-all")]
     public IActionResult LogoutAll()
     {
-        var user = GetCookieUser();
+        var user = GetAuthenticatedUser();
         if (user is null)
         {
             return Unauthorized(new { message = "Tizimga kirilgan sessiya talab qilinadi." });

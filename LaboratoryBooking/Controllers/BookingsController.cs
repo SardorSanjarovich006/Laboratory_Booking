@@ -1,45 +1,35 @@
 using LaboratoryBooking.Models;
+using LaboratoryBooking.Authorization;
 using LaboratoryBooking.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace LaboratoryBooking.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/bookings")]
 public sealed class BookingsController : ControllerBase
 {
     private readonly InMemoryStore _store;
     private readonly AbacPolicyService _policy;
-    private readonly RbacPolicyService _rbac;
-    private readonly SessionService _sessions;
     private readonly SecurityAuditService _audit;
 
     public BookingsController(
         InMemoryStore store,
         AbacPolicyService policy,
-        RbacPolicyService rbac,
-        SessionService sessions,
         SecurityAuditService audit)
     {
         _store = store;
         _policy = policy;
-        _rbac = rbac;
-        _sessions = sessions;
         _audit = audit;
     }
 
     [HttpGet]
+    [Authorize(Policy = nameof(Permission.ViewBookings))]
     public IActionResult GetAll()
     {
-        if (!TryGetUser(out var requester, out var error))
-        {
-            return error!;
-        }
-        if (!_rbac.IsAllowed(requester.Role, Permission.ViewBookings))
-        {
-            _audit.Record(HttpContext, requester.Id, "authorization.bookings.view", "denied");
-            return StatusCode(403, new { message = "Bu amal uchun ruxsat yo‘q." });
-        }
+        var requester = User.GetAuthenticatedUser();
 
         var items = _store.Read(() =>
         {
@@ -56,17 +46,10 @@ public sealed class BookingsController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Policy = nameof(Permission.CreateBooking))]
     public IActionResult Create([FromBody] CreateBookingRequest request)
     {
-        if (!TryGetUser(out var requester, out var error))
-        {
-            return error!;
-        }
-        if (!_rbac.IsAllowed(requester.Role, Permission.CreateBooking))
-        {
-            _audit.Record(HttpContext, requester.Id, "authorization.booking.create", "denied");
-            return StatusCode(403, new { message = "Faqat talaba jihoz band qilishi mumkin." });
-        }
+        var requester = User.GetAuthenticatedUser();
 
         var abac = _policy.CanStudentBook(requester.Id);
         if (!abac.Allowed)
@@ -114,36 +97,18 @@ public sealed class BookingsController : ControllerBase
     }
 
     [HttpPatch("{bookingId}/approve")]
+    [Authorize(Policy = nameof(Permission.ApproveBooking))]
     public IActionResult Approve(Guid bookingId)
     {
-        if (!TryGetUser(out var requester, out var error))
-        {
-            return error!;
-        }
-
-        if (!_rbac.IsAllowed(requester.Role, Permission.ApproveBooking))
-        {
-            _audit.Record(HttpContext, requester.Id, "authorization.booking.approve", "denied");
-            return StatusCode(403, new { message = "Faqat kafedra mudiri tasdiqlaydi." });
-        }
-
         return UpdateStatus(bookingId, BookingStatus.Approved,
             "Bandlov kafedra mudiri tomonidan tasdiqlandi.");
     }
 
     [HttpPatch("{bookingId}/check-out")]
+    [Authorize(Policy = nameof(Permission.CheckOutEquipment))]
     public IActionResult CheckOut(Guid bookingId)
     {
-        if (!TryGetUser(out var requester, out var error))
-        {
-            return error!;
-        }
-
-        if (!_rbac.IsAllowed(requester.Role, Permission.CheckOutEquipment))
-        {
-            _audit.Record(HttpContext, requester.Id, "authorization.booking.check-out", "denied");
-            return StatusCode(403, new { message = "Faqat laborant jihoz chiqarishi mumkin." });
-        }
+        var requester = User.GetAuthenticatedUser();
 
         var bookingFound = _store.Read(() => _store.Bookings.TryGetValue(bookingId, out var booking)
             ? booking
@@ -171,37 +136,17 @@ public sealed class BookingsController : ControllerBase
     }
 
     [HttpPatch("{bookingId}/complete")]
+    [Authorize(Policy = nameof(Permission.CompleteBooking))]
     public IActionResult Complete(Guid bookingId)
     {
-        if (!TryGetUser(out var requester, out var error))
-        {
-            return error!;
-        }
-
-        if (!_rbac.IsAllowed(requester.Role, Permission.CompleteBooking))
-        {
-            _audit.Record(HttpContext, requester.Id, "authorization.booking.complete", "denied");
-            return StatusCode(403, new { message = "Faqat laborant jihozni qaytarishni tasdiqlaydi." });
-        }
-
         return UpdateStatus(bookingId, BookingStatus.Completed,
             "Jihoz qaytarildi va bandlov yakunlandi.");
     }
 
     [HttpPatch("{bookingId}/reject")]
+    [Authorize(Policy = nameof(Permission.RejectBooking))]
     public IActionResult Reject(Guid bookingId, [FromBody] RejectBookingRequest request)
     {
-        if (!TryGetUser(out var requester, out var error))
-        {
-            return error!;
-        }
-
-        if (!_rbac.IsAllowed(requester.Role, Permission.RejectBooking))
-        {
-            _audit.Record(HttpContext, requester.Id, "authorization.booking.reject", "denied");
-            return StatusCode(403, new { message = "Faqat kafedra mudiri rad etadi." });
-        }
-
         IActionResult? response = null;
         _store.Write(() =>
         {
@@ -225,12 +170,10 @@ public sealed class BookingsController : ControllerBase
     }
 
     [HttpPatch("{bookingId}/cancel")]
+    [Authorize(Policy = nameof(Permission.CancelBooking))]
     public IActionResult Cancel(Guid bookingId)
     {
-        if (!TryGetUser(out var requester, out var error))
-        {
-            return error!;
-        }
+        var requester = User.GetAuthenticatedUser();
 
         IActionResult? response = null;
         _store.Write(() =>
@@ -245,13 +188,6 @@ public sealed class BookingsController : ControllerBase
             {
                 _audit.Record(HttpContext, requester.Id, "authorization.booking.cancel", "denied", $"booking={bookingId}");
                 response = StatusCode(403, new { message = "Talaba faqat o‘z bandlovini bekor qilishi mumkin." });
-                return;
-            }
-
-            if (!_rbac.IsAllowed(requester.Role, Permission.CancelBooking))
-            {
-                _audit.Record(HttpContext, requester.Id, "authorization.booking.cancel", "denied");
-                response = StatusCode(403, new { message = "Bu rol bandlovni bekor qila olmaydi." });
                 return;
             }
 
@@ -305,26 +241,4 @@ public sealed class BookingsController : ControllerBase
 
     private IActionResult BadResult(int status, string message) =>
         StatusCode(status, new { message });
-
-    private bool TryGetUser(out User user, out IActionResult? error)
-    {
-        if (Request.Cookies.TryGetValue("LabReserve.Session", out var sessionId)
-            && _sessions.TryGet(sessionId, out var session)
-            && session is not null)
-        {
-            var found = _store.Read(() =>
-                _store.Users.TryGetValue(session.UserId, out var current) ? current : null);
-            if (found is not null)
-            {
-                user = found;
-                error = null;
-                return true;
-            }
-        }
-
-        user = null!;
-        _audit.Record(HttpContext, null, "authorization.booking", "denied");
-        error = Unauthorized(new { message = "Tizimga kirilgan xavfsiz sessiya talab qilinadi." });
-        return false;
-    }
 }

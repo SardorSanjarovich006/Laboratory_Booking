@@ -1,5 +1,8 @@
 using LaboratoryBooking.Models;
+using LaboratoryBooking.Authorization;
 using LaboratoryBooking.Services;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using System.Text.Json.Serialization;
@@ -11,6 +14,33 @@ builder.Configuration.AddEnvironmentVariables();
 builder.Services.AddControllers().AddJsonOptions(options =>
     options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddOpenApi();
+const string sessionScheme = "LabReserve.Session";
+builder.Services
+    .AddAuthentication(options =>
+    {
+        options.DefaultAuthenticateScheme = sessionScheme;
+        options.DefaultChallengeScheme = sessionScheme;
+        options.DefaultForbidScheme = sessionScheme;
+    })
+    .AddScheme<AuthenticationSchemeOptions, SessionAuthenticationHandler>(sessionScheme, _ => { });
+builder.Services.AddAuthorization(options =>
+{
+    options.FallbackPolicy = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build();
+
+    foreach (var permission in Enum.GetValues<Permission>())
+    {
+        options.AddPolicy(permission.ToString(), policy => policy
+            .RequireAuthenticatedUser()
+            .AddRequirements(new PermissionRequirement(permission)));
+    }
+
+    options.AddPolicy(AuthorizationPolicies.ViewCertificatesOrOwn, policy => policy
+        .RequireAuthenticatedUser()
+        .AddRequirements(new PermissionRequirement(Permission.ViewCertificates, Permission.ViewOwnCertificate)));
+});
+builder.Services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
 builder.Services.AddSingleton<IConfigurationManager<OpenIdConnectConfiguration>>(_ =>
     new ConfigurationManager<OpenIdConnectConfiguration>(
         "https://accounts.google.com/.well-known/openid-configuration",
@@ -38,9 +68,10 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
-app.UseAuthorization();
 app.UseDefaultFiles();
 app.UseStaticFiles();
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapControllers();
 
 app.Run();

@@ -8,7 +8,7 @@ Variant 21 uchun ASP.NET Core 10 minimal Web API demo loyihasi.
 - `lab-1` - Laborant
 - `head-1` - Kafedra mudiri
 
-Barcha himoyalangan so‘rovlar login orqali berilgan server sessiya cookie’sini talab qiladi. `X-User-Id` sarlavhasi autentifikatsiya uchun ishlatilmaydi.
+Barcha API endpointlar uchun fallback siyosat autentifikatsiyani talab qiladi. Markaziy session authentication handler `LabReserve.Session` cookie’sini tekshiradi; RBAC ruxsatlari authorization policy orqali SQLite’dagi rol-ruxsatlar matritsasidan olinadi. Faqat ro‘yxatdan o‘tish, login, Google OAuth, parolni tiklash, email tasdiqlash endpointlari va statik fayllar anonim. `X-User-Id` sarlavhasi autentifikatsiya uchun ishlatilmaydi.
 
 ## Kirish va ro‘yxatdan o‘tish
 
@@ -100,7 +100,7 @@ Reset so‘rovi email mavjudligini oshkor qilmaydi. Token tasodifiy, bir martali
 | Bandlovni bekor qilish | Faqat o‘zini | Yo‘q | Ha |
 | Rollarni boshqarish va audit jurnalini ko‘rish | Yo‘q | Yo‘q | Ha |
 
-Barcha himoyalangan endpointlar serverdagi cookie sessiyasini tekshiradi. `X-User-Id` sarlavhasi ruxsat beruvchi sifatida ishlatilmaydi.
+Barcha himoyalangan endpointlar markaziy authentication handler orqali serverdagi cookie sessiyasini tekshiradi; endpoint ruxsatlari authorization policy’larda belgilanadi. `X-User-Id` sarlavhasi ruxsat beruvchi sifatida ishlatilmaydi.
 
 Obyekt darajasidagi tekshiruv:
 

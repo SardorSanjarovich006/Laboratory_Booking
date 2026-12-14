@@ -1,41 +1,31 @@
 using LaboratoryBooking.Models;
+using LaboratoryBooking.Authorization;
 using LaboratoryBooking.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace LaboratoryBooking.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api")]
 public sealed class DemoController : ControllerBase
 {
     private readonly InMemoryStore _store;
-    private readonly RbacPolicyService _rbac;
-    private readonly SessionService _sessions;
     private readonly SecurityAuditService _audit;
 
     public DemoController(
         InMemoryStore store,
-        RbacPolicyService rbac,
-        SessionService sessions,
         SecurityAuditService audit)
     {
         _store = store;
-        _rbac = rbac;
-        _sessions = sessions;
         _audit = audit;
     }
 
     [HttpGet("users")]
+    [Authorize(Policy = nameof(Permission.ViewUsers))]
     public IActionResult GetUsers()
     {
-        if (!TryGetUser(out var requester, out var error))
-            return error!;
-        if (!_rbac.IsAllowed(requester.Role, Permission.ViewUsers))
-        {
-            _audit.Record(HttpContext, requester.Id, "authorization.users.view", "denied");
-            return StatusCode(403, new { message = "Faqat kafedra mudiri foydalanuvchilar ro‘yxatini ko‘ra oladi." });
-        }
-
         return Ok(_store.Read(() => _store.Users.Values.Select(x => new
         {
             x.Id,
@@ -45,15 +35,10 @@ public sealed class DemoController : ControllerBase
     }
 
     [HttpPut("users/{userId}/role")]
+    [Authorize(Policy = nameof(Permission.ManageRoles))]
     public IActionResult UpdateRole(string userId, [FromBody] UpdateUserRoleRequest request)
     {
-        if (!TryGetUser(out var requester, out var error))
-            return error!;
-        if (!_rbac.IsAllowed(requester.Role, Permission.ManageRoles))
-        {
-            _audit.Record(HttpContext, requester.Id, "authorization.role.change", "denied", $"target={userId}");
-            return StatusCode(403, new { message = "Rollarni faqat kafedra mudiri boshqarishi mumkin." });
-        }
+        var requester = User.GetAuthenticatedUser();
         if (string.Equals(requester.Id, userId, StringComparison.OrdinalIgnoreCase))
         {
             _audit.Record(HttpContext, requester.Id, "role.change", "denied", "self role change");
@@ -89,29 +74,17 @@ public sealed class DemoController : ControllerBase
     }
 
     [HttpGet("audit")]
+    [Authorize(Policy = nameof(Permission.ViewAudit))]
     public IActionResult GetAudit([FromQuery] int limit = 100)
     {
-        if (!TryGetUser(out var requester, out var error))
-            return error!;
-        if (!_rbac.IsAllowed(requester.Role, Permission.ViewAudit))
-        {
-            _audit.Record(HttpContext, requester.Id, "authorization.audit.view", "denied");
-            return StatusCode(403, new { message = "Audit jurnalini faqat kafedra mudiri ko‘ra oladi." });
-        }
         return Ok(_audit.GetRecent(limit));
     }
 
     [HttpGet("certificates")]
+    [Authorize(Policy = AuthorizationPolicies.ViewCertificatesOrOwn)]
     public IActionResult GetCertificates()
     {
-        if (!TryGetUser(out var requester, out var error))
-            return error!;
-        if (!_rbac.IsAllowed(requester.Role, Permission.ViewCertificates)
-            && !_rbac.IsAllowed(requester.Role, Permission.ViewOwnCertificate))
-        {
-            _audit.Record(HttpContext, requester.Id, "authorization.certificates.view", "denied");
-            return StatusCode(403, new { message = "Sertifikatlar ro‘yxatini ko‘rish uchun ruxsat yo‘q." });
-        }
+        var requester = User.GetAuthenticatedUser();
 
         var now = DateTimeOffset.UtcNow;
         return Ok(_store.Read(() => _store.Certificates.Values.Select(x => new
@@ -126,19 +99,9 @@ public sealed class DemoController : ControllerBase
     }
 
     [HttpPost("students/{studentId}/certificate/renew")]
+    [Authorize(Policy = nameof(Permission.RenewCertificate))]
     public IActionResult RenewCertificate(string studentId, [FromBody] RenewCertificateRequest request)
     {
-        if (!TryGetUser(out var requester, out var error))
-        {
-            return error!;
-        }
-
-        if (!_rbac.IsAllowed(requester.Role, Permission.RenewCertificate))
-        {
-            _audit.Record(HttpContext, requester.Id, "authorization.certificate.renew", "denied");
-            return StatusCode(403, new { message = "Sertifikat faqat laborant yoki kafedra mudiri tomonidan yangilanadi." });
-        }
-
         var student = _store.Read(() =>
             _store.Users.TryGetValue(studentId, out var found) ? found : null);
         if (student is null || student.Role != UserRole.Student)
@@ -168,19 +131,9 @@ public sealed class DemoController : ControllerBase
     }
 
     [HttpPost("students/{studentId}/certificate/expire")]
+    [Authorize(Policy = nameof(Permission.RenewCertificate))]
     public IActionResult ExpireCertificate(string studentId)
     {
-        if (!TryGetUser(out var requester, out var error))
-        {
-            return error!;
-        }
-
-        if (!_rbac.IsAllowed(requester.Role, Permission.RenewCertificate))
-        {
-            _audit.Record(HttpContext, requester.Id, "authorization.certificate.expire", "denied");
-            return StatusCode(403, new { message = "Sertifikat faqat laborant yoki kafedra mudiri tomonidan bekor qilinadi." });
-        }
-
         var expired = _store.WriteAuth(() =>
         {
             if (!_store.Certificates.TryGetValue(studentId, out var certificate))
@@ -208,27 +161,5 @@ public sealed class DemoController : ControllerBase
         }
 
         return Ok(new { message = "Sertifikat muddati tugatildi; ruxsat avtomatik o‘chirildi.", studentId });
-    }
-
-    private bool TryGetUser(out User user, out IActionResult? error)
-    {
-        if (Request.Cookies.TryGetValue("LabReserve.Session", out var sessionId)
-            && _sessions.TryGet(sessionId, out var session)
-            && session is not null)
-        {
-            var found = _store.Read(() =>
-                _store.Users.TryGetValue(session.UserId, out var current) ? current : null);
-            if (found is not null)
-            {
-                user = found;
-                error = null;
-                return true;
-            }
-        }
-
-        user = null!;
-        _audit.Record(HttpContext, null, "authorization.request", "denied");
-        error = Unauthorized(new { message = "Tizimga kirilgan xavfsiz sessiya talab qilinadi." });
-        return false;
     }
 }
