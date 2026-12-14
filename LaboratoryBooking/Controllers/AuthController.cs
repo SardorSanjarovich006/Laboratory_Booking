@@ -240,7 +240,17 @@ public sealed class AuthController : ControllerBase
 
             if (!TryAcceptTotp(user, request.TotpCode))
             {
-                if (!TryConsumeBackupCode(user, request.TotpCode))
+                var backupAccepted = _store.WriteAuth(() =>
+                {
+                    if (!TryConsumeBackupCode(user, request.TotpCode))
+                    {
+                        return false;
+                    }
+
+                    _store.SaveUser(user);
+                    return true;
+                });
+                if (!backupAccepted)
                 {
                     _security.RegisterFailure(failureKey);
                     _audit.Record(HttpContext, user.Id, "auth.login", "failure", "second factor rejected");
@@ -254,7 +264,6 @@ public sealed class AuthController : ControllerBase
                         message = "TOTP yoki zaxira kodi noto‘g‘ri."
                     });
                 }
-                _store.SaveUser(user);
             }
         }
 
@@ -309,10 +318,14 @@ public sealed class AuthController : ControllerBase
         {
             var secretBytes = KeyGeneration.GenerateRandomKey(20);
             secret = Base32Encoding.ToString(secretBytes);
-            user.TotpSecret = secret;
-            user.LastTotpStep = -1;
-            user.BackupCodeHashes = [];
-            _store.SaveUser(user);
+            _store.WriteAuth(() =>
+            {
+                user.TotpSecret = secret;
+                user.LastTotpStep = -1;
+                user.BackupCodeHashes = [];
+                _store.SaveUser(user);
+                return true;
+            });
         }
 
         var issuer = Uri.EscapeDataString("LabReserve");
@@ -350,14 +363,18 @@ public sealed class AuthController : ControllerBase
             return Unauthorized(new { message = "TOTP kod noto‘g‘ri." });
         }
 
-        user.IsTotpEnabled = true;
         var backupCodes = Enumerable.Range(0, 10)
             .Select(_ => GenerateBackupCode())
             .ToArray();
-        user.BackupCodeHashes = backupCodes
-            .Select(HashBackupCode)
-            .ToList();
-        _store.SaveUser(user);
+        _store.WriteAuth(() =>
+        {
+            user.IsTotpEnabled = true;
+            user.BackupCodeHashes = backupCodes
+                .Select(HashBackupCode)
+                .ToList();
+            _store.SaveUser(user);
+            return true;
+        });
         return Ok(new
         {
             message = "TOTP 2FA yoqildi. Zaxira kodlarini xavfsiz joyda saqlang; ular faqat bir marta ko‘rsatiladi.",
@@ -390,11 +407,15 @@ public sealed class AuthController : ControllerBase
             return Unauthorized(new { message = "TOTP kod noto‘g‘ri." });
         }
 
-        user.IsTotpEnabled = false;
-        user.TotpSecret = null;
-        user.LastTotpStep = -1;
-        user.BackupCodeHashes = [];
-        _store.SaveUser(user);
+        _store.WriteAuth(() =>
+        {
+            user.IsTotpEnabled = false;
+            user.TotpSecret = null;
+            user.LastTotpStep = -1;
+            user.BackupCodeHashes = [];
+            _store.SaveUser(user);
+            return true;
+        });
         return Ok(new { message = "TOTP 2FA o‘chirildi.", enabled = false });
     }
 
@@ -473,8 +494,13 @@ public sealed class AuthController : ControllerBase
             return BadRequest(new { message = "Tiklash tokeni noto‘g‘ri yoki muddati tugagan." });
         }
 
-        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword, workFactor: 12);
-        _store.SaveUser(user);
+        var newPasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword, workFactor: 12);
+        _store.WriteAuth(() =>
+        {
+            user.PasswordHash = newPasswordHash;
+            _store.SaveUser(user);
+            return true;
+        });
         _sessions.RevokeAllForUser(user.Id);
         _audit.Record(HttpContext, user.Id, "password.reset.complete", "success");
         return Ok(new { message = "Parol tiklandi. Yoqilgan TOTP 2FA o‘zgarishsiz qoldi." });
@@ -495,8 +521,12 @@ public sealed class AuthController : ControllerBase
             return BadRequest(new { message = "Hisob topilmadi." });
         }
 
-        user.EmailVerified = true;
-        _store.SaveUser(user);
+        _store.WriteAuth(() =>
+        {
+            user.EmailVerified = true;
+            _store.SaveUser(user);
+            return true;
+        });
         _audit.Record(HttpContext, user.Id, "email.verify", "success");
         return Ok(new { message = "Email manzili tasdiqlandi." });
     }

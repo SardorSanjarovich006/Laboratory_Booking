@@ -1,13 +1,17 @@
-using System.Collections.Concurrent;
 using System.Security.Cryptography;
 
 namespace LaboratoryBooking.Services;
 
 public sealed class SessionService
 {
-    private readonly ConcurrentDictionary<string, ServerSession> _sessions = new();
+    private readonly SecurityDatabase _database;
     private readonly TimeSpan _absoluteLifetime = TimeSpan.FromHours(8);
     private readonly TimeSpan _idleLifetime = TimeSpan.FromMinutes(30);
+
+    public SessionService(SecurityDatabase database)
+    {
+        _database = database;
+    }
 
     public ServerSession Create(string userId)
     {
@@ -15,7 +19,12 @@ public sealed class SessionService
             .TrimEnd('=').Replace('+', '-').Replace('/', '_');
         var now = DateTimeOffset.UtcNow;
         var session = new ServerSession(id, userId, now, now.Add(_absoluteLifetime), now);
-        _sessions[id] = session;
+        _database.CreateSession(
+            SecurityDatabase.HashOpaqueToken(id),
+            userId,
+            session.CreatedAt,
+            session.ExpiresAt,
+            session.LastActivityAt);
         return session;
     }
 
@@ -32,36 +41,24 @@ public sealed class SessionService
 
     public bool TryGet(string? id, out ServerSession? session)
     {
-        if (string.IsNullOrWhiteSpace(id)
-            || !_sessions.TryGetValue(id, out var found))
+        if (string.IsNullOrWhiteSpace(id))
         {
             session = null;
             return false;
         }
 
-        var now = DateTimeOffset.UtcNow;
-        if (found.ExpiresAt <= now || found.LastActivityAt.Add(_idleLifetime) <= now)
-        {
-            _sessions.TryRemove(id, out _);
-            session = null;
-            return false;
-        }
-
-        var touched = found with { LastActivityAt = now };
-        _sessions.TryUpdate(id, touched, found);
-        session = touched;
-        return true;
+        session = _database.GetAndTouchSession(
+            SecurityDatabase.HashOpaqueToken(id),
+            id,
+            DateTimeOffset.UtcNow,
+            _idleLifetime);
+        return session is not null;
     }
 
-    public void Revoke(string id) => _sessions.TryRemove(id, out _);
+    public void Revoke(string id) =>
+        _database.RevokeSession(SecurityDatabase.HashOpaqueToken(id));
 
-    public void RevokeAllForUser(string userId)
-    {
-        foreach (var session in _sessions.Values.Where(x => x.UserId == userId))
-        {
-            _sessions.TryRemove(session.Id, out _);
-        }
-    }
+    public void RevokeAllForUser(string userId) => _database.RevokeAllSessionsForUser(userId);
 }
 
 public sealed record ServerSession(

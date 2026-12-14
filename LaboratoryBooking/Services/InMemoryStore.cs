@@ -10,42 +10,9 @@ public sealed class InMemoryStore
 
     public Dictionary<string, User> Users { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-    public Dictionary<int, Equipment> Equipment { get; } = new()
-    {
-        [1] = new Equipment
-        {
-            Id = 1,
-            Name = "Digital osiloskop",
-            InventoryNumber = "LAB-OSC-001",
-            Laboratory = "Fizika laboratoriyasi"
-        },
-        [2] = new Equipment
-        {
-            Id = 2,
-            Name = "Spektrometr",
-            InventoryNumber = "LAB-SPC-002",
-            Laboratory = "Kimyo laboratoriyasi"
-        },
-        [3] = new Equipment
-        {
-            Id = 3,
-            Name = "3D printer",
-            InventoryNumber = "LAB-3DP-003",
-            Laboratory = "Muhandislik laboratoriyasi"
-        }
-    };
+    public Dictionary<int, Equipment> Equipment { get; } = new();
 
-    public Dictionary<string, SafetyCertificate> Certificates { get; } = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["student-1"] = new SafetyCertificate
-        {
-            StudentId = "student-1",
-            SafetyInstructionCompleted = true,
-            IssuedAt = DateTimeOffset.UtcNow,
-            ExpiresAt = DateTimeOffset.UtcNow.AddMonths(6),
-            IsActive = true
-        }
-    };
+    public Dictionary<string, SafetyCertificate> Certificates { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     public Dictionary<Guid, Booking> Bookings { get; } = new();
 
@@ -53,7 +20,8 @@ public sealed class InMemoryStore
     {
         _securityDatabase = securityDatabase;
         var generatedPasswords = new Dictionary<string, string>();
-        securityDatabase.SeedUsersIfEmpty(() => CreateSeedUsers(configuration, generatedPasswords));
+        var usersSeeded = securityDatabase.SeedUsersIfEmpty(() =>
+            CreateSeedUsers(configuration, generatedPasswords));
         if (generatedPasswords.Count > 0)
         {
             Console.WriteLine("Generated seed passwords (shown once):");
@@ -63,10 +31,27 @@ public sealed class InMemoryStore
             }
         }
 
+        securityDatabase.SeedDefaultDomainData(usersSeeded);
+
         Users.Clear();
         foreach (var user in securityDatabase.LoadUsers())
         {
             Users[user.Id] = user;
+        }
+
+        foreach (var equipment in securityDatabase.LoadEquipment())
+        {
+            Equipment[equipment.Id] = equipment;
+        }
+
+        foreach (var certificate in securityDatabase.LoadCertificates())
+        {
+            Certificates[certificate.StudentId] = certificate;
+        }
+
+        foreach (var booking in securityDatabase.LoadBookings())
+        {
+            Bookings[booking.Id] = booking;
         }
     }
 
@@ -133,7 +118,13 @@ public sealed class InMemoryStore
         return password;
     }
 
-    public void SaveUser(User user) => _securityDatabase.SaveUser(user);
+    public void SaveUser(User user)
+    {
+        lock (_sync)
+        {
+            _securityDatabase.SaveUser(user);
+        }
+    }
 
     public T Read<T>(Func<T> read)
     {
@@ -148,6 +139,7 @@ public sealed class InMemoryStore
         lock (_sync)
         {
             write();
+            PersistDomainState();
         }
     }
 
@@ -155,7 +147,26 @@ public sealed class InMemoryStore
     {
         lock (_sync)
         {
-            return write();
+            var result = write();
+            PersistDomainState();
+            return result;
         }
     }
+
+    public BookingCreateResult TryCreateBooking(Booking booking)
+    {
+        lock (_sync)
+        {
+            var result = _securityDatabase.TryCreateBooking(booking);
+            if (result == BookingCreateResult.Created)
+            {
+                Bookings[booking.Id] = booking;
+            }
+
+            return result;
+        }
+    }
+
+    private void PersistDomainState() =>
+        _securityDatabase.SaveDomainState(Equipment.Values, Certificates.Values, Bookings.Values);
 }

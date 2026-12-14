@@ -29,8 +29,15 @@ public sealed class EquipmentController : ControllerBase
     {
         if (!Request.Cookies.TryGetValue("LabReserve.Session", out var sessionId)
             || !_sessions.TryGet(sessionId, out var session)
-            || session is null
-            || !_store.Users.TryGetValue(session.UserId, out var user))
+            || session is null)
+        {
+            _audit.Record(HttpContext, null, "authorization.equipment.view", "denied");
+            return Unauthorized(new { message = "Tizimga kirilgan xavfsiz sessiya talab qilinadi." });
+        }
+
+        var user = _store.Read(() =>
+            _store.Users.TryGetValue(session.UserId, out var found) ? found : null);
+        if (user is null)
         {
             _audit.Record(HttpContext, null, "authorization.equipment.view", "denied");
             return Unauthorized(new { message = "Tizimga kirilgan xavfsiz sessiya talab qilinadi." });

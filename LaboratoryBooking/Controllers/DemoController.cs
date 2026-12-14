@@ -139,7 +139,9 @@ public sealed class DemoController : ControllerBase
             return StatusCode(403, new { message = "Sertifikat faqat laborant yoki kafedra mudiri tomonidan yangilanadi." });
         }
 
-        if (!_store.Users.TryGetValue(studentId, out var student) || student.Role != UserRole.Student)
+        var student = _store.Read(() =>
+            _store.Users.TryGetValue(studentId, out var found) ? found : null);
+        if (student is null || student.Role != UserRole.Student)
         {
             return NotFound(new { message = "Talaba topilmadi." });
         }
@@ -179,13 +181,13 @@ public sealed class DemoController : ControllerBase
             return StatusCode(403, new { message = "Sertifikat faqat laborant yoki kafedra mudiri tomonidan bekor qilinadi." });
         }
 
-        if (!_store.Certificates.TryGetValue(studentId, out var certificate))
+        var expired = _store.WriteAuth(() =>
         {
-            return NotFound(new { message = "Sertifikat topilmadi." });
-        }
+            if (!_store.Certificates.TryGetValue(studentId, out var certificate))
+            {
+                return false;
+            }
 
-        _store.Write(() =>
-        {
             certificate.ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(-1);
             certificate.IsActive = false;
 
@@ -196,7 +198,14 @@ public sealed class DemoController : ControllerBase
                 booking.Status = BookingStatus.Cancelled;
                 booking.RejectionReason = "Sertifikat muddati tugaganligi sababli ruxsat avtomatik bekor qilindi.";
             }
+
+            return true;
         });
+
+        if (!expired)
+        {
+            return NotFound(new { message = "Sertifikat topilmadi." });
+        }
 
         return Ok(new { message = "Sertifikat muddati tugatildi; ruxsat avtomatik o‘chirildi.", studentId });
     }
@@ -205,12 +214,16 @@ public sealed class DemoController : ControllerBase
     {
         if (Request.Cookies.TryGetValue("LabReserve.Session", out var sessionId)
             && _sessions.TryGet(sessionId, out var session)
-            && session is not null
-            && _store.Users.TryGetValue(session.UserId, out var found))
+            && session is not null)
         {
-            user = found;
-            error = null;
-            return true;
+            var found = _store.Read(() =>
+                _store.Users.TryGetValue(session.UserId, out var current) ? current : null);
+            if (found is not null)
+            {
+                user = found;
+                error = null;
+                return true;
+            }
         }
 
         user = null!;

@@ -17,6 +17,13 @@ public enum BookingStatus
     Rejected
 }
 
+public enum BookingCreateResult
+{
+    Created,
+    EquipmentNotFound,
+    TimeConflict
+}
+
 public sealed class User
 {
     public required string Id { get; init; }

@@ -22,26 +22,13 @@ public enum Permission
 
 public sealed class RbacPolicyService
 {
-    public bool IsAllowed(UserRole role, Permission permission)
+    private readonly SecurityDatabase _database;
+
+    public RbacPolicyService(SecurityDatabase database)
     {
-        return (role, permission) switch
-        {
-            (_, Permission.ViewEquipment) => true,
-            (UserRole.DepartmentHead, Permission.ViewUsers) => true,
-            (UserRole.DepartmentHead, Permission.ViewAudit) => true,
-            (UserRole.DepartmentHead, Permission.ManageRoles) => true,
-            (UserRole.DepartmentHead or UserRole.LabAssistant, Permission.ViewCertificates) => true,
-            (UserRole.Student, Permission.ViewOwnCertificate) => true,
-            (UserRole.DepartmentHead or UserRole.LabAssistant, Permission.RenewCertificate) => true,
-            (UserRole.Student, Permission.CreateBooking) => true,
-            (UserRole.Student or UserRole.LabAssistant or UserRole.DepartmentHead, Permission.ViewBookings) => true,
-            (UserRole.DepartmentHead, Permission.ApproveBooking) => true,
-            (UserRole.DepartmentHead, Permission.RejectBooking) => true,
-            (UserRole.LabAssistant, Permission.CheckOutEquipment) => true,
-            (UserRole.LabAssistant, Permission.CompleteBooking) => true,
-            (UserRole.Student, Permission.CancelBooking) => true,
-            (UserRole.DepartmentHead, Permission.CancelBooking) => true,
-            _ => false
-        };
+        _database = database;
     }
+
+    public bool IsAllowed(UserRole role, Permission permission) =>
+        _database.IsPermissionGranted(role, permission);
 }

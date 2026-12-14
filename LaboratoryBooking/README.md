@@ -28,7 +28,9 @@ Parollar BCrypt work factor 12 bilan hash qilinadi va SQLite `Users.PasswordHash
 - `POST /api/auth/login`
 - `POST /api/auth/email/verify`
 
-Parol kamida 10 belgi bo‘lishi, keng tarqalgan parollar ro‘yxatida bo‘lmasligi va login/email qismini o‘z ichiga olmasligi kerak. Ro‘yxat `Resources/common-passwords.txt` faylidan ilova ishga tushganda bir marta xotiraga yuklanadi; bo‘sh qatorlar va `#` bilan boshlangan izohlar e’tiborga olinmaydi. Repodagi ro‘yxat 14 ta boshlang‘ich namunadan iborat; production’da tashkilotingiz tasdiqlagan to‘liq ro‘yxat bilan almashtiring. SQLite fayli `data/laboratory-booking.db`da yaratiladi.
+Parol kamida 10 belgi bo‘lishi, keng tarqalgan parollar ro‘yxatida bo‘lmasligi va login/email qismini o‘z ichiga olmasligi kerak. Ro‘yxat `Resources/common-passwords.txt` faylidan ilova ishga tushganda bir marta xotiraga yuklanadi; bo‘sh qatorlar va `#` bilan boshlangan izohlar e’tiborga olinmaydi. Repodagi ro‘yxat 14 ta boshlang‘ich namunadan iborat; production’da tashkilotingiz tasdiqlagan to‘liq ro‘yxat bilan almashtiring. SQLite faylining standart joyi `laboratory-booking.db`; `Database__Path` bilan o‘zgartirish mumkin.
+
+SQLite `Users`, `Equipment`, `Certificates`, `Bookings`, `Sessions`, `Roles`, `Permissions` va `RolePermissions` jadvallarini saqlaydi. Bo‘sh ma’lumotlar bazasida jihozlar, boshlang‘ich talaba sertifikati va mavjud rol-ruxsatlar matritsasi seed qilinadi. Yangi jadvallar mavjud DB’ga avtomatik qo‘shiladi.
 
 ## ABAC: xavfsizlik instruktaji
 
@@ -78,7 +80,7 @@ Reset so‘rovi email mavjudligini oshkor qilmaydi. Token tasodifiy, bir martali
 
 - Cookie: `LabReserve.Session`
 - `HttpOnly`, `Secure`, `SameSite=Lax`
-- Sessiya identifikatori tasodifiy 32 bayt token; foydalanuvchi ID’si cookie ichida saqlanmaydi.
+- Cookie ichida tasodifiy 32 bayt sessiya tokeni bo‘ladi; SQLite `Sessions` jadvalida uning faqat SHA-256 hash’i saqlanadi. Foydalanuvchi ID’si cookie ichida saqlanmaydi.
 - Mutlaq muddat 8 soat; 30 daqiqa harakatsizlikdan keyin ham sessiya tugaydi.
 - Har muvaffaqiyatli login yoki Google callbackida eski sessiya bekor qilinib, yangi sessiya ID bilan almashtiriladi.
 - `/api/auth/logout` bitta sessiyani, `/api/auth/logout-all` barcha qurilmalardagi sessiyalarni bekor qiladi.

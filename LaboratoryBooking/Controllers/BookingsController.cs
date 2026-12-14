@@ -87,51 +87,30 @@ public sealed class BookingsController : ControllerBase
             return BadRequest(new { message = "equipmentId so‘rov parametrini kiriting." });
         }
 
-        Booking? created = null;
-        var result = _store.Read(() =>
+        if (request.StartAt <= DateTimeOffset.UtcNow)
         {
-            if (!_store.Equipment.TryGetValue(equipmentId, out var equipment))
-            {
-                return (Status: 404, Message: "Jihoz topilmadi.");
-            }
-
-            var conflict = _store.Bookings.Values.Any(x =>
-                x.EquipmentId == equipmentId
-                && x.Status is not (BookingStatus.Cancelled or BookingStatus.Rejected or BookingStatus.Completed)
-                && request.StartAt < x.EndAt
-                && request.EndAt > x.StartAt);
-
-            if (conflict)
-            {
-                return (Status: 409, Message: "Tanlangan vaqt oralig‘ida jihoz band.");
-            }
-
-            if (request.StartAt <= DateTimeOffset.UtcNow)
-            {
-                return (Status: 400, Message: "Boshlanish vaqti kelajakda bo‘lishi kerak.");
-            }
-
-            created = new Booking
-            {
-                Id = Guid.NewGuid(),
-                EquipmentId = equipmentId,
-                StudentId = requester.Id,
-                StartAt = request.StartAt,
-                EndAt = request.EndAt,
-                Status = BookingStatus.Pending,
-                CreatedAt = DateTimeOffset.UtcNow
-            };
-
-            _store.Bookings[created.Id] = created;
-            return (Status: 201, Message: "Bandlov yaratildi.");
-        });
-
-        if (result.Status != 201)
-        {
-            return StatusCode(result.Status, new { message = result.Message });
+            return BadRequest(new { message = "Boshlanish vaqti kelajakda bo‘lishi kerak." });
         }
 
-        return Created($"/api/bookings/{created!.Id}", created);
+        var created = new Booking
+        {
+            Id = Guid.NewGuid(),
+            EquipmentId = equipmentId,
+            StudentId = requester.Id,
+            StartAt = request.StartAt,
+            EndAt = request.EndAt,
+            Status = BookingStatus.Pending,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+
+        var result = _store.TryCreateBooking(created);
+        return result switch
+        {
+            BookingCreateResult.Created => Created($"/api/bookings/{created.Id}", created),
+            BookingCreateResult.EquipmentNotFound => NotFound(new { message = "Jihoz topilmadi." }),
+            BookingCreateResult.TimeConflict => Conflict(new { message = "Tanlangan vaqt oralig‘ida jihoz band." }),
+            _ => StatusCode(500, new { message = "Bandlovni saqlashda xatolik yuz berdi." })
+        };
     }
 
     [HttpPatch("{bookingId}/approve")]
@@ -331,12 +310,16 @@ public sealed class BookingsController : ControllerBase
     {
         if (Request.Cookies.TryGetValue("LabReserve.Session", out var sessionId)
             && _sessions.TryGet(sessionId, out var session)
-            && session is not null
-            && _store.Users.TryGetValue(session.UserId, out var found))
+            && session is not null)
         {
-            user = found;
-            error = null;
-            return true;
+            var found = _store.Read(() =>
+                _store.Users.TryGetValue(session.UserId, out var current) ? current : null);
+            if (found is not null)
+            {
+                user = found;
+                error = null;
+                return true;
+            }
         }
 
         user = null!;
