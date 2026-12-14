@@ -1,5 +1,4 @@
 const state = {
-  role: null,
   user: null,
   equipment: [],
   bookings: [],
@@ -9,9 +8,6 @@ const state = {
 };
 
 const roleNames = {
-  'student-1': 'Talaba',
-  'lab-1': 'Laborant',
-  'head-1': 'Kafedra mudiri',
   Student: 'Talaba',
   LabAssistant: 'Laborant',
   DepartmentHead: 'Kafedra mudiri'
@@ -21,7 +17,7 @@ const statusNames = { Pending: 'Kutilmoqda', Approved: 'Tasdiqlangan', CheckedOu
 async function api(path, options = {}) {
   const response = await fetch(path, {
     ...options,
-    headers: { 'X-User-Id': state.role, 'Content-Type': 'application/json', ...(options.headers || {}) }
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.message || 'Xatolik yuz berdi');
@@ -39,7 +35,7 @@ function escapeHtml(value) {
 }
 
 async function loadData() {
-  if (!state.role) return;
+  if (!state.user) return;
   try {
     const [equipment, bookings, certificates] = await Promise.all([
       api('/api/equipment'),
@@ -66,7 +62,7 @@ function equipmentIcon() {
 }
 
 function render() {
-  const certificate = state.certificates.find(x => x.studentId === state.role);
+  const certificate = state.certificates.find(x => x.studentId === state.user.id);
   const valid = certificate?.isCurrentlyValid;
 
   document.getElementById('equipmentCount').textContent = state.equipment.length;
@@ -200,7 +196,6 @@ function applySession() {
         if (!response.ok) throw new Error();
         const data = await response.json();
         state.user = data.user;
-        state.role = data.user.id;
         applySession();
       })
       .catch(() => {
@@ -210,7 +205,7 @@ function applySession() {
   }
 
   document.getElementById('authScreen').classList.remove('open');
-  document.getElementById('profileRole').textContent = roleNames[state.user.role] || roleNames[state.role] || state.user.role;
+  document.getElementById('profileRole').textContent = roleNames[state.user.role] || state.user.role;
   document.getElementById('profileName').textContent = state.user.fullName;
   const initials = state.user.fullName.split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
   document.getElementById('avatarText').textContent = initials || 'U';
@@ -273,7 +268,6 @@ document.getElementById('loginForm').addEventListener('submit', async event => {
         })
       : firstData;
     state.user = data.user;
-    state.role = data.user.id;
     applySession();
   } catch (error) {
     showToast(error.message);
@@ -337,7 +331,6 @@ document.getElementById('logoutAllBtn').addEventListener('click', async () => {
   } catch (error) {
     showToast(error.message);
   }
-  state.role = null;
   state.user = null;
   applySession();
 });
@@ -361,7 +354,6 @@ document.getElementById('userRoleTable').addEventListener('click', async event =
 
 document.getElementById('logoutBtn').addEventListener('click', () => {
   fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
-  state.role = null;
   state.user = null;
   applySession();
 });
