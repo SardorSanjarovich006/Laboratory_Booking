@@ -1,5 +1,6 @@
 using LaboratoryBooking.Models;
 using LaboratoryBooking.Authorization;
+using LaboratoryBooking.Middleware;
 using LaboratoryBooking.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -14,6 +15,11 @@ builder.Configuration.AddEnvironmentVariables();
 builder.Services.AddControllers().AddJsonOptions(options =>
     options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddOpenApi();
+builder.Services.AddHsts(options =>
+{
+    options.MaxAge = TimeSpan.FromDays(365);
+    options.IncludeSubDomains = true;
+});
 const string sessionScheme = "LabReserve.Session";
 builder.Services
     .AddAuthentication(options =>
@@ -67,11 +73,18 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
+
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseHttpsRedirection();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<CsrfProtectionMiddleware>();
 app.MapControllers();
 
 app.Run();

@@ -17,7 +17,11 @@ const statusNames = { Pending: 'Kutilmoqda', Approved: 'Tasdiqlangan', CheckedOu
 async function api(path, options = {}) {
   const response = await fetch(path, {
     ...options,
-    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
+    headers: {
+      ...(options.headers || {}),
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest'
+    }
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.message || 'Xatolik yuz berdi');
@@ -81,11 +85,11 @@ function render() {
     : 'Sertifikat faol emas yoki muddati tugagan';
 
   document.getElementById('equipmentPreview').innerHTML = state.equipment.slice(0, 3).map(item => `
-    <div class="equipment-row"><div class="equipment-visual">${equipmentIcon()}</div><div><strong>${item.name}</strong><small>${item.inventoryNumber} · ${item.laboratory}</small></div><span class="availability">Mavjud</span></div>
+    <div class="equipment-row"><div class="equipment-visual">${equipmentIcon()}</div><div><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(item.inventoryNumber)} · ${escapeHtml(item.laboratory)}</small></div><span class="availability">Mavjud</span></div>
   `).join('');
 
   document.getElementById('equipmentFull').innerHTML = state.equipment.map(item => `
-    <article class="equipment-card"><span class="availability">Mavjud</span><div class="equipment-visual">${equipmentIcon()}</div><h3>${item.name}</h3><p><b>Inventar:</b> ${item.inventoryNumber}</p><p>${item.laboratory}</p></article>
+    <article class="equipment-card"><span class="availability">Mavjud</span><div class="equipment-visual">${equipmentIcon()}</div><h3>${escapeHtml(item.name)}</h3><p><b>Inventar:</b> ${escapeHtml(item.inventoryNumber)}</p><p>${escapeHtml(item.laboratory)}</p></article>
   `).join('');
 
   renderBookings();
@@ -104,15 +108,15 @@ function renderUserManagement() {
     <tr>
       <td><strong>${escapeHtml(user.fullName)}</strong><br><small>${escapeHtml(user.id)}</small></td>
       <td>${escapeHtml(roleLabels[user.role] || user.role)}</td>
-      <td><select class="role-select-inline" data-role-select="${user.id}" ${user.id === state.user.id ? 'disabled' : ''}>
+      <td><select class="role-select-inline" data-role-select="${escapeHtml(user.id)}" ${user.id === state.user.id ? 'disabled' : ''}>
         <option value="Student" ${user.role === 'Student' ? 'selected' : ''}>Talaba</option>
         <option value="LabAssistant" ${user.role === 'LabAssistant' ? 'selected' : ''}>Laborant</option>
         <option value="DepartmentHead" ${user.role === 'DepartmentHead' ? 'selected' : ''}>Kafedra mudiri</option>
       </select></td>
-      <td><button class="action-button" data-role-save="${user.id}" ${user.id === state.user.id ? 'disabled' : ''}>Saqlash</button></td>
+      <td><button class="action-button" data-role-save="${escapeHtml(user.id)}" ${user.id === state.user.id ? 'disabled' : ''}>Saqlash</button></td>
     </tr>`).join('');
   document.getElementById('auditTable').innerHTML = state.audit.map(entry => `
-    <tr><td>${formatShort(entry.occurredAt)}</td><td>${entry.userId || '—'}</td><td>${entry.ipAddress || '—'}</td><td>${entry.action}</td><td>${entry.outcome}</td></tr>
+    <tr><td>${escapeHtml(formatShort(entry.occurredAt))}</td><td>${escapeHtml(entry.userId || '—')}</td><td>${escapeHtml(entry.ipAddress || '—')}</td><td>${escapeHtml(entry.action)}</td><td>${escapeHtml(entry.outcome)}</td></tr>
   `).join('') || '<tr><td colspan="5">Audit hodisalari yo‘q</td></tr>';
 }
 
@@ -120,22 +124,22 @@ function renderBookings() {
   const sorted = [...state.bookings].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   document.getElementById('bookingPreview').innerHTML = (sorted.slice(0, 4).map(item => {
     const equipment = state.equipment.find(x => x.id === item.equipmentId);
-    return `<div class="booking-row"><div class="booking-main"><strong>${equipment?.name || 'Jihoz'}</strong><small>${formatShort(item.startAt)}</small></div><span class="booking-status ${item.status}">${statusNames[item.status]}</span></div>`;
+    return `<div class="booking-row"><div class="booking-main"><strong>${escapeHtml(equipment?.name || 'Jihoz')}</strong><small>${escapeHtml(formatShort(item.startAt))}</small></div><span class="booking-status ${escapeHtml(item.status)}">${escapeHtml(statusNames[item.status] || item.status)}</span></div>`;
   }).join('') || '<div class="booking-row"><small>Bandlovlar hali yo‘q</small></div>');
 
   document.getElementById('bookingTable').innerHTML = (sorted.map(item => {
     const equipment = state.equipment.find(x => x.id === item.equipmentId);
     let actions = '';
     if (state.user?.role === 'DepartmentHead' && item.status === 'Pending') {
-      actions = `<button class="action-button accept" data-action="approve" data-id="${item.id}">Tasdiqlash</button><button class="action-button reject" data-action="reject" data-id="${item.id}">Rad etish</button>`;
+      actions = `<button class="action-button accept" data-action="approve" data-id="${escapeHtml(item.id)}">Tasdiqlash</button><button class="action-button reject" data-action="reject" data-id="${escapeHtml(item.id)}">Rad etish</button>`;
     } else if (state.user?.role === 'LabAssistant' && item.status === 'Approved') {
-      actions = `<button class="action-button accept" data-action="check-out" data-id="${item.id}">Jihozni berish</button>`;
+      actions = `<button class="action-button accept" data-action="check-out" data-id="${escapeHtml(item.id)}">Jihozni berish</button>`;
     } else if (state.user?.role === 'LabAssistant' && item.status === 'CheckedOut') {
-      actions = `<button class="action-button accept" data-action="complete" data-id="${item.id}">Qaytarishni tasdiqlash</button>`;
+      actions = `<button class="action-button accept" data-action="complete" data-id="${escapeHtml(item.id)}">Qaytarishni tasdiqlash</button>`;
     } else if (item.status !== 'Completed' && item.status !== 'Cancelled' && item.status !== 'Rejected') {
-      actions = `<button class="action-button reject" data-action="cancel" data-id="${item.id}">Bekor qilish</button>`;
+      actions = `<button class="action-button reject" data-action="cancel" data-id="${escapeHtml(item.id)}">Bekor qilish</button>`;
     }
-    return `<tr><td><strong>${equipment?.name || 'Jihoz'}</strong></td><td>${item.studentId === 'student-1' ? 'J. Sardor' : item.studentId}</td><td>${formatShort(item.startAt)}</td><td>${formatShort(item.endAt)}</td><td><span class="booking-status ${item.status}">${statusNames[item.status]}</span></td><td>${actions}</td></tr>`;
+    return `<tr><td><strong>${escapeHtml(equipment?.name || 'Jihoz')}</strong></td><td>${escapeHtml(item.studentId === 'student-1' ? 'J. Sardor' : item.studentId)}</td><td>${escapeHtml(formatShort(item.startAt))}</td><td>${escapeHtml(formatShort(item.endAt))}</td><td><span class="booking-status ${escapeHtml(item.status)}">${escapeHtml(statusNames[item.status] || item.status)}</span></td><td>${actions}</td></tr>`;
   }).join('') || '<tr><td colspan="6" style="text-align:center;color:#8b94a3">Bandlovlar topilmadi</td></tr>');
 }
 
@@ -153,7 +157,7 @@ function renderCertificate(certificate) {
 }
 
 function renderBookingOptions() {
-  document.getElementById('bookingEquipment').innerHTML = state.equipment.map(x => `<option value="${x.id}">${x.name} — ${x.laboratory}</option>`).join('');
+  document.getElementById('bookingEquipment').innerHTML = state.equipment.map(x => `<option value="${escapeHtml(x.id)}">${escapeHtml(x.name)} — ${escapeHtml(x.laboratory)}</option>`).join('');
   const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1); tomorrow.setHours(9, 0, 0, 0);
   const end = new Date(tomorrow); end.setHours(11, 0, 0, 0);
   document.getElementById('bookingStart').innerHTML = localTimeOptions(tomorrow);
@@ -162,7 +166,7 @@ function renderBookingOptions() {
 
 function localTimeOptions(date) {
   const value = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0,16);
-  return `<option value="${value}">${formatShort(value)}</option>`;
+  return `<option value="${escapeHtml(value)}">${escapeHtml(formatShort(value))}</option>`;
 }
 
 function formatDate(value) {
@@ -247,7 +251,7 @@ document.getElementById('loginForm').addEventListener('submit', async event => {
 
     const firstResponse = await fetch('/api/auth/login', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({ username, password })
     });
     let firstData = await firstResponse.json().catch(() => ({}));
@@ -421,7 +425,11 @@ document.getElementById('userRoleTable').addEventListener('click', async event =
 });
 
 document.getElementById('logoutBtn').addEventListener('click', () => {
-  fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+  fetch('/api/auth/logout', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+  }).catch(() => {});
   state.user = null;
   applySession();
 });

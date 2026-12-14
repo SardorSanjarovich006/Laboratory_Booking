@@ -89,6 +89,12 @@ Reset so‘rovi email mavjudligini oshkor qilmaydi. Token tasodifiy, bir martali
 - Har muvaffaqiyatli login yoki Google callbackida eski sessiya bekor qilinib, yangi sessiya ID bilan almashtiriladi.
 - `/api/auth/logout` bitta sessiyani, `/api/auth/logout-all` barcha qurilmalardagi sessiyalarni bekor qiladi.
 
+## CSRF va security header'lar
+
+`POST`, `PUT`, `PATCH` va `DELETE` so‘rovlari `X-Requested-With: XMLHttpRequest` sarlavhasini yuborishi shart; aks holda API `403` qaytaradi. Frontenddagi umumiy API chaqiruvi bu sarlavhani avtomatik qo‘shadi. `GET`, `HEAD` va `OPTIONS` so‘rovlari bundan mustasno.
+
+Javoblar `Content-Security-Policy` (`script-src 'self'`, TOTP QR uchun `img-src data:`), `X-Content-Type-Options`, `Referrer-Policy` va frame cheklovlarini o‘z ichiga oladi. Production muhitida HTTPS so‘rovlariga HSTS (`max-age=31536000; includeSubDomains`) qo‘shiladi.
+
 ## Ruxsatlar matritsasi
 
 | Endpoint/amaliyot | Talaba | Laborant | Kafedra mudiri |
