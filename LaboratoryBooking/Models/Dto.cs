@@ -26,3 +26,7 @@ public sealed record PasswordResetConfirmRequest(string Token, string NewPasswor
 public sealed record EmailVerificationRequest(string Token);
 
 public sealed record UpdateUserRoleRequest(UserRole Role);
+
+// Mass assignment himoyasi (T4): profil so‘rovi faqat ruxsat etilgan maydonlarni qabul qiladi.
+// So‘rovga qo‘shilgan role, isBlocked, emailVerified kabi maydonlar bu DTO’da yo‘q va e’tiborsiz qoldiriladi.
+public sealed record UpdateProfileRequest(string FullName);

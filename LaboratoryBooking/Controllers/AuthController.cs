@@ -877,6 +877,43 @@ public sealed class AuthController : ControllerBase
         });
     }
 
+    [HttpPut("me")]
+    public IActionResult UpdateProfile([FromBody] UpdateProfileRequest request)
+    {
+        var user = GetAuthenticatedUser();
+        if (user is null)
+        {
+            return Unauthorized(new { message = "Tizimga kirilgan foydalanuvchi topilmadi." });
+        }
+
+        var fullName = request.FullName?.Trim();
+        if (string.IsNullOrWhiteSpace(fullName) || fullName.Length > 200)
+        {
+            return BadRequest(new { message = "Ism-familiya 1–200 belgidan iborat bo‘lishi kerak." });
+        }
+
+        _store.WriteAuth(() =>
+        {
+            user.FullName = fullName;
+            _store.SaveUser(user);
+            return true;
+        });
+        _audit.Record(HttpContext, user.Id, "profile.update", "success", "fields=fullName");
+
+        return Ok(new
+        {
+            message = "Profil yangilandi.",
+            user = new
+            {
+                user.Id,
+                user.Username,
+                user.FullName,
+                Role = user.Role.ToString(),
+                TwoFactorEnabled = user.IsTotpEnabled
+            }
+        });
+    }
+
     [HttpPost("logout")]
     public IActionResult Logout()
     {

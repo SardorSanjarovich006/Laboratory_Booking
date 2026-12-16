@@ -64,7 +64,7 @@ Oqim Authorization Code + PKCE (S256), 10 daqiqalik cookie-bound `state`, `nonce
 
 SQLite’da `Users`, `Roles`, `Permissions`, `RolePermissions`, `Sessions`, `Certificates`, `Equipment`, `Bookings`, `AuditEvents`, `PasswordResetTokens` va `EmailVerificationTokens` jadvallari bor. Bo‘sh baza jihozlar, boshlang‘ich sertifikat va amaldagi rol-ruxsatlar matritsasi bilan seed qilinadi. Sessiya va bir martalik tokenlarning xom qiymatlari saqlanmaydi; bazada SHA-256 hash bo‘ladi. OAuth pending state va brute-force hisoblagichi xotirada saqlanadi.
 
-Parol BCrypt work factor 12 bilan saqlanadi. Parol kamida 10 belgi bo‘lishi, username/email qismini o‘z ichiga olmasligi va `Resources/common-passwords.txt` ro‘yxatida bo‘lmasligi kerak. Ro‘yxat ilova ishga tushganda bir marta xotiraga yuklanadi; joriy repodagi faylda 14 ta boshlang‘ich namuna bor, production’da tashkilotingiz tasdiqlagan kengaytirilgan ro‘yxat bilan almashtiring.
+Parol BCrypt work factor 12 bilan saqlanadi. Parol kamida 10 belgi bo‘lishi, username/email qismini o‘z ichiga olmasligi va `Resources/common-passwords.txt` ro‘yxatida bo‘lmasligi kerak. Ro‘yxat ilova ishga tushganda bir marta xotiraga yuklanadi; faylda 127 524 ta parol bor: SecLists’ning to‘liq 10 000 talik ro‘yxati va 1 000 000 talik ro‘yxatdagi 10 va undan uzun belgili barcha parollar (manba va litsenziya faylning boshida ko‘rsatilgan). Solishtirish katta-kichik harfga bog‘liq emas.
 
 ### Rol × resurs × amal
 
@@ -110,6 +110,7 @@ Qoidaga moslik bandlov yaratish, mudir tasdiqlashi va laborant jihozni berishida
 | `GET` | `/api/auth/google`, `/api/auth/google/callback` | Anonim |
 | `POST` | `/api/auth/password/reset-request`, `/api/auth/password/reset-confirm`, `/api/auth/email/verify` | Anonim |
 | `POST` | `/api/auth/2fa/setup`, `/api/auth/2fa/verify`, `/api/auth/2fa/disable` | Sessiyali foydalanuvchi |
+| `PUT` | `/api/auth/me` | Sessiyali foydalanuvchi; faqat `fullName` qabul qilinadi, `role` va boshqa maydonlar e’tiborsiz qoldiriladi |
 | `GET` | `/api/equipment`, `/api/bookings`, `/api/certificates` | Tegishli role policy; talaba faqat o‘z yozuvlarini ko‘radi |
 | `POST` | `/api/bookings?equipmentId={id}` | Talaba; ABAC sharti bilan |
 | `PATCH` | `/api/bookings/{id}/approve`, `/reject` | Kafedra mudiri |

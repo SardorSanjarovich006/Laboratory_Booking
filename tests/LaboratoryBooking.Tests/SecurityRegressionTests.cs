@@ -103,6 +103,67 @@ public sealed class SecurityRegressionTests
     }
 
     [Fact]
+    public async Task T4_MassAssignment_ProfileUpdateIgnoresRoleField()
+    {
+        using var factory = new TestApplicationFactory();
+        using var client = SecurityTestHelpers.CreateClient(factory);
+        var studentCookie = await SecurityTestHelpers.LoginAsync(client, "student", StudentPassword);
+
+        using var response = await SecurityTestHelpers.SendAsync(
+            client,
+            HttpMethod.Put,
+            "/api/auth/me",
+            studentCookie,
+            new
+            {
+                fullName = "Yangilangan Talaba",
+                role = "DepartmentHead",
+                isBlocked = false,
+                emailVerified = true
+            });
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        using var adminAttempt = await SecurityTestHelpers.SendAsync(
+            client,
+            HttpMethod.Get,
+            "/api/users",
+            studentCookie);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var returnedUser = json.RootElement.GetProperty("user");
+        Assert.Equal("Yangilangan Talaba", returnedUser.GetProperty("fullName").GetString());
+        Assert.Equal("Student", returnedUser.GetProperty("role").GetString());
+
+        var store = factory.Services.GetRequiredService<InMemoryStore>();
+        var stored = store.Read(() => store.Users["student-1"]);
+        Assert.Equal(UserRole.Student, stored.Role);
+        Assert.Equal("Yangilangan Talaba", stored.FullName);
+        Assert.Equal(HttpStatusCode.Forbidden, adminAttempt.StatusCode);
+    }
+
+    [Fact]
+    public async Task A3_PasswordPolicy_RejectsCommonPasswordFromList()
+    {
+        using var factory = new TestApplicationFactory();
+        using var client = SecurityTestHelpers.CreateClient(factory);
+
+        using var response = await SecurityTestHelpers.SendAsync(
+            client,
+            HttpMethod.Post,
+            "/api/auth/register",
+            body: new
+            {
+                username = "policy-check",
+                password = "basketball",
+                fullName = "Policy Test",
+                role = "Student",
+                email = "policy-check@example.test"
+            });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("keng tarqalgan", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task T5_BruteForce_TenWrongPasswordsTriggerRateLimit()
     {
         using var factory = new TestApplicationFactory();
@@ -268,6 +329,38 @@ public sealed class SecurityRegressionTests
 
         Assert.Equal(HttpStatusCode.Forbidden, rejected.StatusCode);
         Assert.Equal(HttpStatusCode.OK, stillAuthenticated.StatusCode);
+    }
+
+    [Fact]
+    public async Task T11_Csrf_CrossSiteRoleChangeFormIsRejected()
+    {
+        using var factory = new TestApplicationFactory();
+        using var client = SecurityTestHelpers.CreateClient(factory);
+        var headCookie = await SecurityTestHelpers.LoginAsync(client, "head", HeadPassword);
+
+        // Boshqa saytdagi forma brauzer cookie’sini yuboradi, lekin X-Requested-With sarlavhasini qo‘sha olmaydi.
+        var forged = new HttpRequestMessage(HttpMethod.Put, "/api/users/student-1/role")
+        {
+            Content = new FormUrlEncodedContent(new Dictionary<string, string> { ["role"] = "DepartmentHead" })
+        };
+        forged.Headers.TryAddWithoutValidation("Cookie", headCookie);
+        forged.Headers.TryAddWithoutValidation("Origin", "https://evil.example");
+        using var rejected = await client.SendAsync(forged);
+
+        var store = factory.Services.GetRequiredService<InMemoryStore>();
+        Assert.Equal(HttpStatusCode.Forbidden, rejected.StatusCode);
+        Assert.Equal(UserRole.Student, store.Read(() => store.Users["student-1"].Role));
+
+        // Nazorat: xuddi shu sessiya bilan ilovaning o‘z so‘rovi (sarlavha bilan) muvaffaqiyatli bo‘ladi,
+        // demak 403 RBAC emas, aynan CSRF himoyasi tufayli.
+        using var legitimate = await SecurityTestHelpers.SendAsync(
+            client,
+            HttpMethod.Put,
+            "/api/users/student-1/role",
+            headCookie,
+            new { role = "LabAssistant" });
+        Assert.Equal(HttpStatusCode.OK, legitimate.StatusCode);
+        Assert.Equal(UserRole.LabAssistant, store.Read(() => store.Users["student-1"].Role));
     }
 
     [Fact]
