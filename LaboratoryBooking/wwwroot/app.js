@@ -300,7 +300,39 @@ function openModal(id) {
 function closeModal(id) {
   document.getElementById(id).classList.remove('open');
   if (id === 'sessionModalBackdrop') state.sessionTarget = null;
+  if (id === 'askModal' && askModal.resolve) { askModal.resolve(null); askModal.resolve = null; }
 }
+
+// Brauzerning prompt() oynasi o'rniga ilova uslubidagi kiritish oynasi. Bekor qilinsa null qaytaradi.
+function askModal({ title, subtitle = '', label, value = '', submitText = 'Tasdiqlash', danger = false, numeric = false, maxLength = 200 }) {
+  if (askModal.resolve) askModal.resolve(null);
+  document.getElementById('askTitle').textContent = title;
+  document.getElementById('askSubtitle').textContent = subtitle;
+  document.getElementById('askLabel').firstChild.textContent = label + ' ';
+  const input = document.getElementById('askInput');
+  input.value = value;
+  input.maxLength = maxLength;
+  input.inputMode = numeric ? 'numeric' : 'text';
+  input.autocomplete = numeric ? 'one-time-code' : 'off';
+  const submit = document.getElementById('askSubmit');
+  submit.textContent = submitText;
+  submit.classList.toggle('danger', danger);
+  return new Promise(resolve => {
+    askModal.resolve = resolve;
+    openModal('askModal');
+    setTimeout(() => input.select(), 40);
+  });
+}
+
+document.getElementById('askForm').addEventListener('submit', event => {
+  event.preventDefault();
+  const value = document.getElementById('askInput').value.trim();
+  if (!value) { document.getElementById('askInput').focus(); return; }
+  const resolve = askModal.resolve;
+  askModal.resolve = null;
+  document.getElementById('askModal').classList.remove('open');
+  resolve?.(value);
+});
 
 async function withBusy(button, work) {
   if (!button) return work();
@@ -591,8 +623,16 @@ document.getElementById('cancelTotpVerify').addEventListener('click', closeTotpM
 document.getElementById('finishTotpSetup').addEventListener('click', closeTotpModal);
 
 document.getElementById('disable2faBtn').addEventListener('click', async () => {
-  if (!confirm('TOTP 2FA o‘chirilsinmi?')) return;
-  const code = prompt('Authenticator ilovasidagi joriy 6 raqamli TOTP kodini kiriting:');
+  setAccountMenu(false);
+  const code = await askModal({
+    title: 'TOTP 2FA’ni o‘chirish',
+    subtitle: 'O‘chirilgach maxfiy kalit va zaxira kodlar bekor qilinadi',
+    label: 'Authenticator ilovasidagi joriy 6 raqamli kod',
+    submitText: '2FA’ni o‘chirish',
+    danger: true,
+    numeric: true,
+    maxLength: 20
+  });
   if (!code) return;
   try {
     const result = await api('/api/auth/2fa/disable', {
@@ -607,15 +647,9 @@ document.getElementById('disable2faBtn').addEventListener('click', async () => {
   }
 });
 
-document.getElementById('logoutAllBtn').addEventListener('click', async () => {
+document.getElementById('logoutAllBtn').addEventListener('click', async event => {
   if (!confirm('Barcha qurilmalardagi sessiyalar yopilsinmi?')) return;
-  try {
-    await api('/api/auth/logout-all', { method:'POST', body:'{}' });
-  } catch (error) {
-    showToast(error.message);
-  }
-  state.user = null;
-  applySession();
+  await signOut(event.currentTarget, () => api('/api/auth/logout-all', { method:'POST', body:'{}' }));
 });
 
 document.getElementById('userRoleTable').addEventListener('click', async event => {
@@ -680,15 +714,27 @@ document.addEventListener('keydown', event => {
   else setAccountMenu(false);
 });
 
-document.getElementById('logoutBtn').addEventListener('click', () => {
+// Avval server sessiyani bekor qilishini kutamiz; aks holda /api/auth/me eski cookie bilan
+// foydalanuvchini qayta "kiritib" yuborardi va keyingi so'rovlar 401 xatosini ko'rsatardi.
+async function signOut(button, request) {
+  setAccountMenu(false);
+  await withBusy(button, async () => {
+    try { await request(); } catch (error) { showToast(error.message); }
+  });
+  state.user = null;
+  Object.assign(state, { equipment: [], bookings: [], certificates: [], users: [], audit: [] });
+  document.body.classList.remove('signed-in');
+  document.getElementById('authScreen').classList.add('open');
+  resetLoginForm();
+  switchView('dashboard');
+}
+
+document.getElementById('logoutBtn').addEventListener('click', event => signOut(event.currentTarget, () =>
   fetch('/api/auth/logout', {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'X-Requested-With': 'XMLHttpRequest' }
-  }).catch(() => {});
-  state.user = null;
-  applySession();
-});
+  })));
 
 document.getElementById('refreshBtn').addEventListener('click', event => {
   withBusy(event.currentTarget, async () => {
@@ -738,7 +784,14 @@ document.getElementById('bookingTable').addEventListener('click', async event =>
     const action = button.dataset.action;
     const id = encodeURIComponent(button.dataset.id);
     if (action === 'reject') {
-      const reason = prompt('Rad etish sababi:', 'Jihoz hozirda mavjud emas');
+      const reason = await askModal({
+        title: 'Bandlovni rad etish',
+        subtitle: 'Sabab talabaga ko‘rsatiladi',
+        label: 'Rad etish sababi',
+        value: 'Jihoz hozirda mavjud emas',
+        submitText: 'Rad etish',
+        danger: true
+      });
       if (reason === null) return;
       await withBusy(button, () => api(`/api/bookings/${id}/reject`, { method:'PATCH', body:JSON.stringify({ reason }) }));
     } else {

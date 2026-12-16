@@ -300,6 +300,22 @@
     </div>
   </div>
 
+  <div class="modal-backdrop" id="askModal">
+    <div class="modal">
+      <div class="modal-header">
+        <div><h2 id="askTitle">Tasdiqlash</h2><p id="askSubtitle"></p></div>
+        <button type="button" class="close-button" data-close-modal="askModal" aria-label="Yopish">×</button>
+      </div>
+      <form id="askForm">
+        <label id="askLabel">Qiymat <input id="askInput" autocomplete="off"></label>
+        <div class="modal-actions">
+          <button type="button" class="secondary-button" data-close-modal="askModal">Bekor qilish</button>
+          <button type="submit" class="primary-button" id="askSubmit">Tasdiqlash</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <div class="auth-backdrop" id="authScreen">

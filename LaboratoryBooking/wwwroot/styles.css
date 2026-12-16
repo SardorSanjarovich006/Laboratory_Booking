@@ -202,6 +202,8 @@ td code { font-size: 11px; background: #f3f5f9; padding: 2px 6px; border-radius:
 .toast.error { background: #a33d3d; }
 .toast.success { background: #18805e; }
 .toast.info { background: #17243a; }
+.primary-button.danger { background: #c94a4a; box-shadow: 0 5px 12px rgba(201,74,74,.2); }
+.primary-button.danger:hover:not(:disabled) { background: #b23d3d; }
 
 @media (max-width: 720px) {
   .profile::after, .profile .profile-text { display: none; }
