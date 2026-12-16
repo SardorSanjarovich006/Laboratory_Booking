@@ -1,5 +1,15 @@
 # LabReserve — Laboratory Booking
 
+## 🎬 Demo video
+
+[![LabReserve demo video](docs/demo-preview.jpg)](https://github.com/SardorSanjarovich006/Laboratory_Booking/releases/download/demo-video/LabReserve-demo.mp4)
+
+▶️ **[Demo videoni ko‘rish (4:43, MP4)](https://github.com/SardorSanjarovich006/Laboratory_Booking/releases/download/demo-video/LabReserve-demo.mp4)** · [Release sahifasi](https://github.com/SardorSanjarovich006/Laboratory_Booking/releases/tag/demo-video) · 🌐 Jonli sayt: https://labreserve.runasp.net
+
+Videoda: Google orqali kirish, talaba bandlovi, kafedra mudiri tasdiqlashi, foydalanuvchilar va rollar, **ABAC** — sertifikat muddati tugatilganda talaba ruxsati va faol bandlovlari avtomatik bekor qilinishi, bloklash, sessiyalar va TOTP 2FA (yoqish/o‘chirish).
+
+---
+
 Laboratoriya jihozlarini band qilish uchun ASP.NET Core 10 ilovasi. Talaba faqat xavfsizlik instruktajidan o‘tgan va faol sertifikatga ega bo‘lsa jihoz band qila oladi. Ilova RBAC/ABAC, SQLite, server sessiyalari, TOTP 2FA, Google OAuth 2.0 + PKCE va audit jurnalidan foydalanadi.
 
 ## Tezkor boshlash
