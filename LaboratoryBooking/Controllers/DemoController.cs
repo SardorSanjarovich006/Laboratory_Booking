@@ -195,15 +195,29 @@ public sealed class DemoController : ControllerBase
         var requester = User.GetAuthenticatedUser();
 
         var now = DateTimeOffset.UtcNow;
-        return Ok(_store.Read(() => _store.Certificates.Values.Select(x => new
+        return Ok(_store.Read(() =>
         {
-            x.StudentId,
-            x.SafetyInstructionCompleted,
-            x.IssuedAt,
-            x.ExpiresAt,
-            x.IsActive,
-            IsCurrentlyValid = x.IsValidAt(now)
-        }).Where(x => requester.Role != UserRole.Student || x.StudentId == requester.Id).ToArray()));
+            // Xodimlar sertifikati hali yo‘q talabalarni ham ko‘radi, shunda ularga birinchi sertifikatni berish mumkin.
+            var studentIds = requester.Role == UserRole.Student
+                ? new[] { requester.Id }
+                : _store.Users.Values.Where(x => x.Role == UserRole.Student).Select(x => x.Id)
+                    .Union(_store.Certificates.Keys).ToArray();
+
+            return studentIds.Select(id =>
+            {
+                _store.Certificates.TryGetValue(id, out var x);
+                return new
+                {
+                    StudentId = id,
+                    StudentName = _store.Users.TryGetValue(id, out var student) ? student.FullName : null,
+                    SafetyInstructionCompleted = x?.SafetyInstructionCompleted ?? false,
+                    IssuedAt = x?.IssuedAt,
+                    ExpiresAt = x?.ExpiresAt,
+                    IsActive = x?.IsActive ?? false,
+                    IsCurrentlyValid = x?.IsValidAt(now) ?? false
+                };
+            }).OrderBy(x => x.StudentName).ToArray();
+        }));
     }
 
     [HttpPost("students/{studentId}/certificate/renew")]

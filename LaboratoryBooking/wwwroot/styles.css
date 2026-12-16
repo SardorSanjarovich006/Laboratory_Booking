@@ -124,3 +124,183 @@ main { margin-left: 236px; min-height: 100vh; }
 
 @media (max-width: 1050px) { .stats-grid { grid-template-columns: repeat(2,1fr); }.content-grid { grid-template-columns:1fr; }.equipment-grid { grid-template-columns: repeat(2,1fr); } }
 @media (max-width: 720px) { .sidebar { width:72px }.brand { padding:0 17px }.brand>div:last-child,.nav-item { font-size:0 }.nav-item { justify-content:center;padding:0 }.sidebar-bottom { padding:10px }.role-label,.role-select,.profile>div:last-child { display:none }.profile { justify-content:center }.main,main { margin-left:72px }.topbar,.view { padding-left:16px;padding-right:16px }.header-actions .primary-button { width:40px;padding:0;font-size:0 }.header-actions .primary-button span { font-size:18px;margin:0 }.stats-grid,.equipment-grid { grid-template-columns:1fr }.certificate-details { flex-direction:column }.certificate-meta { gap:10px }.modal { width:calc(100vw - 32px)} }
+
+/* ---- UI yaxshilanishlari ---- */
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+button:disabled { cursor: not-allowed; opacity: .55; box-shadow: none; }
+button.busy { position: relative; color: transparent !important; }
+button.busy::after { content: ""; position: absolute; inset: 0; margin: auto; width: 16px; height: 16px; border: 2px solid currentColor; border-color: var(--blue) transparent var(--blue) transparent; border-radius: 50%; animation: spin .7s linear infinite; }
+.primary-button.busy::after { border-color: #fff transparent #fff transparent; }
+@keyframes spin { to { transform: rotate(360deg); } }
+body:not(.signed-in) .sidebar, body:not(.signed-in) main { visibility: hidden; }
+.muted { color: var(--muted); }
+.nowrap { white-space: nowrap; }
+.ok-text { color: var(--green); }.bad-text { color: #c15757; }
+.nav-item:hover:not(.active) { background: #f5f7fb; color: var(--ink); }
+.primary-button:hover:not(:disabled) { background: #2a6ee8; }
+.secondary-button:hover, .action-button:hover:not(:disabled), .icon-button:hover { background: #f7f9fc; }
+
+/* hisob menyusi */
+.sidebar-bottom { position: relative; }
+.profile { width: 100%; margin-top: 0; border: 1px solid transparent; border-radius: 10px; background: transparent; padding: 8px; text-align: left; color: inherit; }
+.profile:hover, .sidebar.menu-open .profile { background: #f5f7fb; border-color: var(--line); }
+.profile .profile-text { min-width: 0; }
+.profile .profile-text span { display: block; }
+.profile::after { content: "⋯"; margin-left: auto; color: var(--muted); font-size: 18px; }
+.account-actions { display: none; position: absolute; left: 12px; right: 12px; bottom: calc(100% - 8px); background: white; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 30px rgba(20,32,48,.14); padding: 6px; z-index: 30; }
+.sidebar.menu-open .account-actions { display: block; }
+.account-actions .logout-button { margin: 0; border: 0; height: 36px; text-align: left; padding: 0 10px; color: var(--ink); font-size: 12px; font-weight: 600; }
+.account-actions .logout-button:hover { background: #f5f7fb; }
+.account-actions .logout-button.danger { color: #c15757; border-top: 1px solid var(--line); border-radius: 0 0 6px 6px; }
+
+/* sertifikat ogohlantirishi */
+.notice.danger { background: #fff5f5; border-color: #f3d6d6; }
+.notice.danger .notice-icon { background: #fde6e6; color: #c15757; }
+.notice.danger p { color: #8a5b5b; }
+.notice > div:nth-child(2) { min-width: 0; margin-right: 12px; }
+.status-pill.inline { margin-left: 0; white-space: nowrap; }
+
+/* ro'yxatlar va bo'sh holat */
+.empty-state { padding: 28px 12px; text-align: center; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.empty-cell { text-align: center; color: var(--muted); padding: 24px 14px; }
+.equipment-text { min-width: 0; flex: 1; margin-right: 8px; }
+.equipment-text strong, .equipment-text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.availability { white-space: nowrap; }
+.availability.off { color: #b37a20; background: #fff4de; }
+.booking-row .booking-main { min-width: 0; margin-right: 8px; }
+.booking-status { white-space: nowrap; }
+.equipment-card { display: flex; flex-direction: column; }
+.equipment-card-top { display: flex; align-items: flex-start; justify-content: space-between; }
+.equipment-card .equipment-visual { margin-right: 0; }
+.equipment-card .availability { float: none; margin-left: 0; }
+.secondary-button.small { height: 34px; margin-top: auto; align-self: flex-start; font-size: 12px; color: var(--blue); border-color: #cfe0fd; }
+.equipment-card p:last-of-type { margin-bottom: 12px; }
+
+/* jadvallar */
+td { height: auto; min-height: 52px; padding-top: 10px; padding-bottom: 10px; vertical-align: middle; }
+tbody tr:hover { background: #fbfcfe; }
+.actions-cell { white-space: nowrap; }
+.action-button { margin: 2px 4px 2px 0; }
+.reason { display: block; margin-top: 4px; max-width: 220px; }
+.outcome { font-weight: 700; font-size: 11px; }
+.outcome.success { color: var(--green); }.outcome.denied, .outcome.failure, .outcome.locked { color: #c15757; }
+.detail-cell { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+td code { font-size: 11px; background: #f3f5f9; padding: 2px 6px; border-radius: 5px; }
+#bookingsView table, #userManagementView table, #staffCertificates table { min-width: 720px; }
+.audit-panel .table-wrap { max-height: 520px; overflow: auto; }
+.audit-panel th { position: sticky; top: 0; z-index: 1; }
+
+/* formalar va modallar */
+.modal { max-height: calc(100vh - 32px); overflow-y: auto; }
+.modal input:focus, .modal select:focus, .auth-form input:focus { border-color: var(--blue); outline: none; box-shadow: 0 0 0 3px rgba(55,124,246,.15); }
+.field-hint { display: block; margin-top: 6px; color: var(--muted); font-weight: 400; font-size: 11px; line-height: 1.4; }
+.auth-card { max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); overflow-y: auto; }
+.reset-button { font-size: 12px; margin-top: 4px; }
+
+/* toast turlari */
+.toast { max-width: min(420px, calc(100vw - 32px)); line-height: 1.45; box-shadow: 0 10px 30px rgba(20,32,48,.25); }
+.toast.error { background: #a33d3d; }
+.toast.success { background: #18805e; }
+.toast.info { background: #17243a; }
+
+@media (max-width: 720px) {
+  .profile::after, .profile .profile-text { display: none; }
+  .profile { justify-content: center; padding: 6px 0; }
+  .account-actions { left: 8px; right: auto; width: 230px; }
+  .topbar { height: 68px; }
+  .topbar h1 { font-size: 19px; }
+  .header-actions .primary-button { width: 40px; padding: 0; font-size: 0; }
+  .notice { flex-wrap: wrap; }
+  .notice .status-pill { margin-left: 54px; margin-top: 6px; }
+  .panel-header { height: auto; min-height: 62px; padding: 12px 14px; }
+  .equipment-list, .booking-list { padding: 4px 14px; }
+  .certificate-details { padding: 20px; text-align: center; }
+  .certificate-meta { grid-template-columns: 1fr; text-align: left; }
+  .form-row { grid-template-columns: 1fr; gap: 0; }
+  .modal-header { height: auto; padding: 16px 20px; }
+  .toast { right: 16px; left: 16px; bottom: 16px; max-width: none; }
+}
+@media (max-width: 420px) {
+  .stats-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat-card { height: auto; padding: 12px; flex-direction: column; align-items: flex-start; gap: 8px; }
+  .stat-card strong { font-size: 21px; }
+  .eyebrow { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation-duration: .01ms !important; } }
+
+/* ---- Telefon: pastki navigatsiya va kartochkali jadvallar ---- */
+@media (max-width: 720px) {
+  .sidebar { inset: auto 0 0 0; width: auto; height: calc(62px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); flex-direction: row; border-right: 0; border-top: 1px solid var(--line); box-shadow: 0 -6px 20px rgba(20,32,48,.06); }
+  .brand { display: none; }
+  .nav { flex: 1; flex-direction: row; padding: 6px; gap: 2px; justify-content: space-around; }
+  .nav-item { flex: 1; height: 50px; flex-direction: column; gap: 3px; justify-content: center; padding: 0; font-size: 10px; font-weight: 600; }
+  .nav-item svg { width: 20px; }
+  .sidebar-bottom { margin: 0; padding: 6px 8px; border-top: 0; display: flex; align-items: center; }
+  .profile { width: 46px; height: 46px; padding: 0; }
+  .account-actions { left: auto; right: 8px; bottom: calc(100% + 8px); width: 240px; }
+  main { margin-left: 0; padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .topbar { position: sticky; top: 0; z-index: 15; }
+  .view { padding-top: 16px; }
+  .toast { bottom: calc(76px + env(safe-area-inset-bottom)); }
+
+  #bookingsView table, #userManagementView table, #staffCertificates table { min-width: 0; }
+  .table-wrap table.cards thead { display: none; }
+  .table-wrap table.cards, .table-wrap table.cards tbody, .table-wrap table.cards tr, .table-wrap table.cards td { display: block; width: 100%; }
+  .table-wrap table.cards tr { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .table-wrap table.cards td { border: 0; padding: 5px 0; min-height: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: right; }
+  .table-wrap table.cards td::before { content: attr(data-label); color: var(--muted); font-size: 11px; font-weight: 600; text-align: left; flex-shrink: 0; }
+  .table-wrap table.cards td:first-child { display: block; text-align: left; padding-bottom: 8px; }
+  .table-wrap table.cards td:first-child::before { display: none; }
+  .table-wrap table.cards td.actions-cell { flex-wrap: wrap; justify-content: flex-end; white-space: normal; }
+  .table-wrap table.cards td.empty-cell { display: block; text-align: center; }
+  .table-wrap table.cards td.empty-cell::before { display: none; }
+  .table-wrap table.cards .detail-cell { max-width: none; white-space: normal; overflow-wrap: anywhere; }
+  .audit-panel .table-wrap { max-height: none; }
+}
+@media (max-width: 720px) {
+  .notice { flex-wrap: nowrap; align-items: flex-start; }
+  .notice .notice-icon { flex-shrink: 0; }
+  .notice .status-pill { display: none; }
+  .table-wrap table.cards tr { text-align: right; }
+  .table-wrap table.cards td.actions-cell { display: inline-flex; width: auto; padding: 6px 0 2px; }
+  .table-wrap table.cards td.actions-cell::before { display: none; }
+  .table-wrap table.cards td:not(.actions-cell) { text-align: right; }
+}
+@media (max-width: 720px) { .table-wrap table.cards td:first-child { text-align: left; } }
+
+/* ---- Fon animatsiyalari (bezak, ish jarayoniga xalaqit bermaydi) ---- */
+.lab-decor { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
+.auth-backdrop .lab-decor { position: absolute; }
+main { position: relative; z-index: 1; }
+.auth-card { position: relative; z-index: 1; }
+.decor-item { position: absolute; color: var(--blue); opacity: .09; transform: translate(-50%, -50%); will-change: transform; }
+.auth-backdrop .decor-item { opacity: .14; }
+.decor-item svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.decor-item.spin { animation: decor-spin linear infinite; }
+.decor-item.spin-rev { animation: decor-spin linear infinite reverse; }
+.decor-item.float { animation: decor-float ease-in-out infinite; }
+@keyframes decor-spin { from { transform: translate(-50%, -50%) rotate(0deg); } to { transform: translate(-50%, -50%) rotate(360deg); } }
+@keyframes decor-float {
+  0%, 100% { transform: translate(-50%, -50%) translateY(0) rotate(-8deg); }
+  50% { transform: translate(-50%, -50%) translateY(-14px) rotate(8deg); }
+}
+/* logotip kolbasidagi pufakchalar */
+.brand-mark .bubble { fill: white; stroke: none; opacity: 0; transform-box: fill-box; transform-origin: center; animation: bubble-rise 3.2s ease-in infinite; }
+.brand-mark .bubble.b2 { animation-delay: 1.6s; }
+@keyframes bubble-rise {
+  0% { opacity: 0; transform: translateY(0) scale(.6); }
+  20% { opacity: .9; }
+  100% { opacity: 0; transform: translateY(-9px) scale(1.1); }
+}
+/* yangilash tugmasi bosilganda belgi aylanadi */
+.icon-button.busy { color: #68758a !important; }
+.icon-button.busy::after { display: none; }
+.icon-button.busy svg { animation: decor-spin-plain .8s linear infinite; }
+@keyframes decor-spin-plain { to { transform: rotate(360deg); } }
+@media (max-width: 720px) {
+  .decor-item.wide-only { display: none; }
+  .lab-decor[data-decor="app"] { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .decor-item, .brand-mark .bubble, .icon-button.busy svg { animation: none !important; }
+}

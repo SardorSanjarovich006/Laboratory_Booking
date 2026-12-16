@@ -7,10 +7,11 @@
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
+  <div class="lab-decor" data-decor="app" aria-hidden="true"></div>
   <aside class="sidebar">
     <div class="brand">
       <div class="brand-mark">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v5l-5 8.5A2.5 2.5 0 0 0 7.2 20h9.6a2.5 2.5 0 0 0 2.2-3.5L14 8V3M8 15h8"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v5l-5 8.5A2.5 2.5 0 0 0 7.2 20h9.6a2.5 2.5 0 0 0 2.2-3.5L14 8V3M8 15h8"/><circle class="bubble b1" cx="10.5" cy="17.5" r=".9"/><circle class="bubble b2" cx="13.6" cy="17" r=".7"/></svg>
       </div>
       <div>
         <strong>LabReserve</strong>
@@ -19,23 +20,23 @@
     </div>
 
     <nav class="nav">
-      <button class="nav-item active" data-view="dashboard">
+      <button class="nav-item active" data-view="dashboard" title="Boshqaruv">
         <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
         Boshqaruv
       </button>
-      <button class="nav-item" data-view="equipment">
+      <button class="nav-item" data-view="equipment" title="Jihozlar">
         <svg viewBox="0 0 24 24"><path d="M14.5 4.5 19 9l-9.5 9.5a2.12 2.12 0 0 1-3 0l-1-1a2.12 2.12 0 0 1 0-3zM12 7l5 5M5 21h14"/></svg>
         Jihozlar
       </button>
-      <button class="nav-item" data-view="bookings">
+      <button class="nav-item" data-view="bookings" title="Bandlovlar">
         <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M8 14h3M8 18h6"/></svg>
         Bandlovlar
       </button>
-      <button class="nav-item" data-view="certificate" id="certificateNav">
+      <button class="nav-item" data-view="certificate" id="certificateNav" title="Sertifikat">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/><path d="M8.5 12 7 21l5-3 5 3-1.5-9"/></svg>
         Sertifikat
       </button>
-      <button class="nav-item" data-view="userManagement" id="userManagementNav" style="display:none">
+      <button class="nav-item" data-view="userManagement" id="userManagementNav" title="Foydalanuvchilar" hidden>
         <svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM20 8v6M23 11h-6"/></svg>
         Foydalanuvchilar
       </button>
@@ -43,17 +44,19 @@
 
     <div class="sidebar-bottom">
       <div class="role-label">Hozirgi rol</div>
-      <div class="profile">
-        <div class="avatar" id="avatarText">JS</div>
-        <div>
-          <strong id="profileName">Sardor Jonimqulov</strong>
-          <span id="profileRole">Talaba</span>
-        </div>
+      <button type="button" class="profile" id="profileToggle" aria-expanded="false" aria-controls="accountActions">
+        <span class="avatar" id="avatarText">—</span>
+        <span class="profile-text">
+          <strong id="profileName">—</strong>
+          <span id="profileRole">—</span>
+        </span>
+      </button>
+      <div class="account-actions" id="accountActions">
+        <button class="logout-button" id="setup2faBtn">TOTP 2FA sozlash</button>
+        <button class="logout-button" id="disable2faBtn" hidden>TOTP 2FA o‘chirish</button>
+        <button class="logout-button" id="logoutAllBtn">Barcha qurilmalardan chiqish</button>
+        <button class="logout-button danger" id="logoutBtn">Chiqish</button>
       </div>
-      <button class="logout-button" id="logoutBtn">Chiqish</button>
-      <button class="logout-button" id="logoutAllBtn">Barcha qurilmalardan chiqish</button>
-      <button class="logout-button" id="setup2faBtn">TOTP 2FA sozlash</button>
-      <button class="logout-button" id="disable2faBtn" hidden>TOTP 2FA o‘chirish</button>
     </div>
   </aside>
 
@@ -64,23 +67,23 @@
         <h1 id="pageTitle">Boshqaruv</h1>
       </div>
       <div class="header-actions">
-        <button class="icon-button" title="Yangilash" id="refreshBtn">
+        <button class="icon-button" title="Yangilash" aria-label="Ma’lumotlarni yangilash" id="refreshBtn">
           <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.34 5.66M20 4v7h-7"/></svg>
         </button>
-        <button class="primary-button" id="newBookingBtn">
+        <button class="primary-button" id="newBookingBtn" hidden>
           <span>+</span> Yangi bandlov
         </button>
       </div>
     </header>
 
     <section id="dashboardView" class="view active">
-      <div class="notice" id="certificateNotice">
+      <div class="notice" id="certificateNotice" hidden>
         <div class="notice-icon">
           <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
         </div>
         <div>
-          <strong>Xavfsizlik sertifikati faol</strong>
-          <p id="certificateNoticeText">Amal qilish muddati 6 oy davomida</p>
+          <strong id="certificateNoticeTitle">Xavfsizlik sertifikati</strong>
+          <p id="certificateNoticeText">Yuklanmoqda…</p>
         </div>
         <span class="status-pill success" id="certificateStatus">Faol</span>
       </div>
@@ -146,15 +149,15 @@
     </section>
 
     <section id="certificateView" class="view">
-      <div class="panel certificate-panel">
-        <div class="panel-header"><div><h2>Xavfsizlik sertifikati</h2><p>Talabaning laboratoriya xavfsizlik hujjati</p></div></div>
+      <div class="panel certificate-panel" id="studentCertificate">
+        <div class="panel-header"><div><h2>Xavfsizlik sertifikati</h2><p>Laboratoriya xavfsizlik instruktaji hujjati</p></div></div>
         <div class="certificate-details">
           <div class="certificate-seal">
             <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/><path d="M8.5 12 7 21l5-3 5 3-1.5-9"/></svg>
           </div>
           <div class="certificate-info">
             <span>Talaba</span>
-            <strong>JONIMQULOV SARDOR SANJAR O‘G‘LI</strong>
+            <strong id="certStudentName">—</strong>
             <div class="certificate-meta">
               <div><span>Holati</span><strong id="certState">Faol</strong></div>
               <div><span>Instruktaj</span><strong id="certInstruction">O‘tgan</strong></div>
@@ -162,7 +165,15 @@
             </div>
           </div>
         </div>
-        <div class="certificate-actions" id="certificateActions"></div>
+      </div>
+      <div class="panel" id="staffCertificates" hidden>
+        <div class="panel-header"><div><h2>Talabalar sertifikatlari</h2><p>Instruktajdan o‘tganlarni tasdiqlash va muddatni boshqarish</p></div></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Talaba</th><th>Instruktaj</th><th>Holati</th><th>Amal qilish muddati</th><th>Amallar</th></tr></thead>
+            <tbody id="certificateTable"></tbody>
+          </table>
+        </div>
       </div>
     </section>
 
@@ -180,7 +191,7 @@
         <div class="panel-header"><div><h2>Xavfsizlik auditi</h2><p>Kirish va ruxsat hodisalari</p></div></div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Vaqt</th><th>Foydalanuvchi</th><th>IP</th><th>Amal</th><th>Natija</th></tr></thead>
+            <thead><tr><th>Vaqt</th><th>Foydalanuvchi</th><th>IP</th><th>Amal</th><th>Natija</th><th>Tafsilot</th></tr></thead>
             <tbody id="auditTable"></tbody>
           </table>
         </div>
@@ -192,15 +203,15 @@
     <div class="modal">
       <div class="modal-header">
         <div><h2>Yangi jihoz bandlovini yaratish</h2><p>Jihoz va vaqt oralig‘ini tanlang</p></div>
-        <button class="close-button" id="closeModal">×</button>
+        <button type="button" class="close-button" id="closeModal" aria-label="Yopish">×</button>
       </div>
       <form id="bookingForm">
         <label>Jihoz
           <select id="bookingEquipment" required></select>
         </label>
         <div class="form-row">
-          <label>Boshlanish<select id="bookingStart" required></select></label>
-          <label>Tugash<select id="bookingEnd" required></select></label>
+          <label>Boshlanish<input id="bookingStart" type="datetime-local" step="900" required></label>
+          <label>Tugash<input id="bookingEnd" type="datetime-local" step="900" required></label>
         </div>
         <div class="modal-actions">
           <button type="button" class="secondary-button" id="cancelModal">Bekor qilish</button>
@@ -264,13 +275,39 @@
     </div>
   </div>
 
-  <div class="toast" id="toast"></div>
+  <div class="modal-backdrop" id="resetModal">
+    <div class="modal">
+      <div class="modal-header">
+        <div><h2 id="resetModalTitle">Parolni tiklash</h2><p id="resetModalSubtitle">Hisobingizga bog‘langan emailni kiriting</p></div>
+        <button type="button" class="close-button" data-close-modal="resetModal" aria-label="Yopish">×</button>
+      </div>
+      <form id="resetRequestForm">
+        <label>Email <input id="resetEmail" type="email" autocomplete="email" required></label>
+        <p class="totp-help">Agar email tizimda bo‘lsa, 15 daqiqa amal qiladigan havola yuboriladi.</p>
+        <div class="modal-actions">
+          <button type="button" class="secondary-button" data-close-modal="resetModal">Bekor qilish</button>
+          <button type="submit" class="primary-button">Havola yuborish</button>
+        </div>
+      </form>
+      <form id="resetConfirmForm" hidden>
+        <label>Yangi parol <input id="resetNewPassword" type="password" autocomplete="new-password" minlength="10" required></label>
+        <label>Yangi parolni takrorlang <input id="resetNewPassword2" type="password" autocomplete="new-password" minlength="10" required></label>
+        <div class="modal-actions">
+          <button type="button" class="secondary-button" data-close-modal="resetModal">Bekor qilish</button>
+          <button type="submit" class="primary-button">Parolni saqlash</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <div class="auth-backdrop" id="authScreen">
+    <div class="lab-decor" data-decor="auth" aria-hidden="true"></div>
     <div class="auth-card">
       <div class="auth-brand">
         <div class="brand-mark">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v5l-5 8.5A2.5 2.5 0 0 0 7.2 20h9.6a2.5 2.5 0 0 0 2.2-3.5L14 8V3M8 15h8"/></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v5l-5 8.5A2.5 2.5 0 0 0 7.2 20h9.6a2.5 2.5 0 0 0 2.2-3.5L14 8V3M8 15h8"/><circle class="bubble b1" cx="10.5" cy="17.5" r=".9"/><circle class="bubble b2" cx="13.6" cy="17" r=".7"/></svg>
         </div>
         <div><strong>LabReserve</strong><span>Laboratoriya jihozlarini band qilish</span></div>
       </div>
@@ -282,19 +319,23 @@
       <form id="loginForm" class="auth-form active">
         <label>Login yoki email <input id="loginUsername" autocomplete="username" required></label>
         <label>Parol <input id="loginPassword" type="password" autocomplete="current-password" required></label>
+        <label id="loginTotpField" hidden>2FA kodi yoki zaxira kod
+          <input id="loginTotp" inputmode="numeric" autocomplete="one-time-code" maxlength="20" placeholder="123456">
+        </label>
         <button type="submit" class="primary-button auth-submit">Tizimga kirish</button>
         <button type="button" class="google-button" id="googleLoginBtn">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.35 12.22c0-.71-.06-1.39-.18-2.05H12v3.88h5.24a4.48 4.48 0 0 1-1.94 2.94v2.53h3.14c1.84-1.69 2.91-4.18 2.91-7.3Z"/><path fill="#34A853" d="M12 21.75c2.62 0 4.82-.87 6.43-2.35l-3.14-2.53c-.87.58-1.98.92-3.29.92-2.53 0-4.68-1.71-5.45-4.02H3.3v2.61A9.77 9.77 0 0 0 12 21.75Z"/><path fill="#FBBC05" d="M6.55 13.77a5.86 5.86 0 0 1 0-3.54V7.62H3.3a9.75 9.75 0 0 0 0 8.76l3.25-2.61Z"/><path fill="#EA4335" d="M12 6.21c1.42 0 2.7.49 3.71 1.45l2.78-2.78A9.4 9.4 0 0 0 12 2.25a9.77 9.77 0 0 0-8.7 5.37l3.25 2.61A5.82 5.82 0 0 1 12 6.21Z"/></svg>
           Google orqali kirish
         </button>
-        <button type="button" class="reset-button" id="passwordResetBtn">Parolni tiklash</button>
+        <button type="button" class="reset-button" id="passwordResetBtn">Parolni unutdingizmi?</button>
       </form>
 
       <form id="registerForm" class="auth-form">
         <label>F.I.Sh <input id="registerFullName" autocomplete="name" required></label>
         <label>Email <input id="registerEmail" type="email" autocomplete="email" required></label>
-        <label>Login <input id="registerUsername" autocomplete="username" minlength="3" required></label>
-        <label>Parol <input id="registerPassword" type="password" autocomplete="new-password" minlength="10" required></label>
+        <label>Login <input id="registerUsername" autocomplete="username" minlength="3" pattern="[^@]+" title="Login ‘@’ belgisisiz bo‘lishi kerak" required></label>
+        <label>Parol <input id="registerPassword" type="password" autocomplete="new-password" minlength="10" required>
+          <small class="field-hint">Kamida 10 belgi; keng tarqalgan parollar va login/email qismi qabul qilinmaydi.</small></label>
         <button type="submit" class="primary-button auth-submit">Ro‘yxatdan o‘tish</button>
       </form>
     </div>

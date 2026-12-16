@@ -39,7 +39,19 @@ public sealed class BookingsController : ControllerBase
                 query = query.Where(x => x.StudentId == requester.Id);
             }
 
-            return query.OrderByDescending(x => x.CreatedAt).ToArray();
+            // Talaba ismi xodimlar jadvalida ID o‘rniga ko‘rsatiladi; talaba faqat o‘z yozuvlarini oladi.
+            return query.OrderByDescending(x => x.CreatedAt).Select(x => new
+            {
+                x.Id,
+                x.EquipmentId,
+                x.StudentId,
+                StudentName = _store.Users.TryGetValue(x.StudentId, out var student) ? student.FullName : null,
+                x.StartAt,
+                x.EndAt,
+                x.Status,
+                x.CreatedAt,
+                x.RejectionReason
+            }).ToArray();
         });
 
         return Ok(items);
