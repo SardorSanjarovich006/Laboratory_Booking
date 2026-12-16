@@ -127,6 +127,13 @@ public sealed class AuthController : ControllerBase
             return BadRequest(new { message = "Login kamida 3 ta belgidan iborat bo‘lishi kerak." });
         }
 
+        // Kirishda '@' bor qiymat email deb qaraladi, shuning uchun login '@' o‘z ichiga olmasligi kerak
+        // (aks holda boshqa foydalanuvchining email manzilini login sifatida egallab olish mumkin bo‘lardi).
+        if (request.Username.Contains('@'))
+        {
+            return BadRequest(new { message = "Login ‘@’ belgisini o‘z ichiga olmasligi kerak." });
+        }
+
         var passwordCheck = _passwordPolicy.Validate(request.Password, request.Username, request.Email);
         if (!passwordCheck.Valid)
         {
@@ -211,19 +218,26 @@ public sealed class AuthController : ControllerBase
             return BadRequest(new { message = "Login va parolni kiriting." });
         }
 
-        var failureKey = $"{HttpContext.Connection.RemoteIpAddress}:{request.Username.Trim().ToUpperInvariant()}";
+        // Login yoki email bilan kirish: '@' bo‘lsa email, aks holda login bo‘yicha qidiriladi.
+        // Google orqali yaratilgan hisob (login: google:<sub>) parol tiklangach email bilan kira oladi.
+        var identifier = request.Username.Trim();
+        var byEmail = identifier.Contains('@');
+        var user = _store.Read(() => _store.Users.Values.FirstOrDefault(x => byEmail
+            ? string.Equals(x.Email, identifier, StringComparison.OrdinalIgnoreCase)
+            : x.Username.Equals(identifier, StringComparison.OrdinalIgnoreCase)));
+
+        // Brute-force hisoblagichi hisob bo‘yicha yuritiladi: login va emailni almashtirib kiritish
+        // urinishlar limitini oshirmaydi. Mavjud bo‘lmagan hisob uchun kiritilgan qiymat ishlatiladi.
+        var failureKey = $"{HttpContext.Connection.RemoteIpAddress}:{(user is not null ? "user:" + user.Id : "id:" + identifier.ToUpperInvariant())}";
         if (_security.IsLocked(failureKey))
         {
             return LoginLocked(failureKey);
         }
 
-        var user = _store.Read(() => _store.Users.Values.FirstOrDefault(x =>
-            x.Username.Equals(request.Username.Trim(), StringComparison.OrdinalIgnoreCase)));
-
         if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
         {
             _security.RegisterFailure(failureKey);
-            _audit.Record(HttpContext, user?.Id, "auth.login", "failure", $"username={request.Username.Trim()}");
+            _audit.Record(HttpContext, user?.Id, "auth.login", "failure", $"identifier={identifier}");
             if (_security.IsLocked(failureKey))
             {
                 return LoginLocked(failureKey);

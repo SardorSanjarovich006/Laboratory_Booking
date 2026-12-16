@@ -106,7 +106,7 @@ Qoidaga moslik bandlov yaratish, mudir tasdiqlashi va laborant jihozni berishida
 
 | Usul | Yo‘l | Ruxsat |
 |---|---|---|
-| `POST` | `/api/auth/register`, `/api/auth/login` | Anonim |
+| `POST` | `/api/auth/register`, `/api/auth/login` | Anonim; login maydoniga login yoki email kiritiladi (`@` bo‘lsa email). Google orqali yaratilgan hisob parolni tiklagach email bilan kira oladi |
 | `GET` | `/api/auth/google`, `/api/auth/google/callback` | Anonim |
 | `POST` | `/api/auth/password/reset-request`, `/api/auth/password/reset-confirm`, `/api/auth/email/verify` | Anonim |
 | `POST` | `/api/auth/2fa/setup`, `/api/auth/2fa/verify`, `/api/auth/2fa/disable` | Sessiyali foydalanuvchi |

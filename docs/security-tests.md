@@ -34,4 +34,8 @@ Jadvaldagi `BASE`, `STUDENT_COOKIE`, `LAB_COOKIE`, `HEAD_COOKIE`, `OAUTH_STATE_C
 
 Qo‘shimcha A3 testi: keng tarqalgan ro‘yxatdagi `basketball` paroli bilan ro‘yxatdan o‘tish `400` bilan rad etiladi.
 
-Oxirgi tekshiruv (2026-12-16): 20 test, 20 o‘tdi, 0 yiqildi. Test fixture ma’lumotlar bazalari va seed parollari vaqtinchalik; production sozlamalariga tegilmaydi.
+Login yoki email bilan kirish testlari: email bilan kirish `200`; Google orqali yaratilgan hisob parol qo‘yilgach email bilan kiradi; login va emailni almashtirib qilingan brute-force bitta limitga tushadi (5-urinishdan `429`); `@` belgili login bilan ro‘yxatdan o‘tish `400`.
+
+A10 testi: parolni tiklash xati Brevo HTTP API orqali yuboriladi; mavjud va mavjud bo‘lmagan email uchun javob bir xil.
+
+Oxirgi tekshiruv (2026-12-16): 25 test, 25 o‘tdi, 0 yiqildi. Test fixture ma’lumotlar bazalari va seed parollari vaqtinchalik; production sozlamalariga tegilmaydi.

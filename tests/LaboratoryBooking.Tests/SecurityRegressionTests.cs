@@ -218,6 +218,97 @@ public sealed class SecurityRegressionTests
     }
 
     [Fact]
+    public async Task A1_Login_AcceptsEmailInsteadOfUsername()
+    {
+        using var factory = new TestApplicationFactory();
+        using var client = SecurityTestHelpers.CreateClient(factory);
+
+        var cookie = await SecurityTestHelpers.LoginAsync(client, "STUDENT@example.edu", StudentPassword);
+        using var me = await SecurityTestHelpers.SendAsync(client, HttpMethod.Get, "/api/auth/me", cookie);
+        using var json = JsonDocument.Parse(await me.Content.ReadAsStringAsync());
+
+        Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+        Assert.Equal("student-1", json.RootElement.GetProperty("user").GetProperty("id").GetString());
+    }
+
+    [Fact]
+    public async Task A1_GoogleCreatedAccount_CanSignInWithEmailAfterPasswordIsSet()
+    {
+        using var factory = new TestApplicationFactory();
+        using var client = SecurityTestHelpers.CreateClient(factory);
+        const string password = "Google-User-Own-Password-71";
+        var store = factory.Services.GetRequiredService<InMemoryStore>();
+        store.WriteAuth(() =>
+        {
+            var user = new User
+            {
+                Id = "student-google-1234567890",
+                Username = "google:1234567890",
+                Email = "google.user@example.test",
+                EmailVerified = true,
+                GoogleSubject = "1234567890",
+                FullName = "Google User",
+                // Parol tiklash oqimidan keyingi holat: foydalanuvchi o‘z parolini qo‘ygan.
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword(password, workFactor: 4),
+                Role = UserRole.Student
+            };
+            store.Users[user.Id] = user;
+            store.SaveUser(user);
+            return true;
+        });
+
+        var cookie = await SecurityTestHelpers.LoginAsync(client, "google.user@example.test", password);
+
+        Assert.StartsWith("LabReserve.Session=", cookie, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task T5_BruteForce_AlternatingUsernameAndEmailSharesOneLimit()
+    {
+        using var factory = new TestApplicationFactory();
+        using var client = SecurityTestHelpers.CreateClient(factory);
+
+        for (var attempt = 1; attempt <= 6; attempt++)
+        {
+            using var response = await SecurityTestHelpers.SendAsync(
+                client,
+                HttpMethod.Post,
+                "/api/auth/login",
+                body: new
+                {
+                    username = attempt % 2 == 0 ? "student@example.edu" : "student",
+                    password = $"wrong-password-{attempt}"
+                });
+
+            Assert.Equal(
+                attempt < 5 ? HttpStatusCode.Unauthorized : HttpStatusCode.TooManyRequests,
+                response.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task A1_Register_RejectsUsernameContainingAtSign()
+    {
+        using var factory = new TestApplicationFactory();
+        using var client = SecurityTestHelpers.CreateClient(factory);
+
+        using var response = await SecurityTestHelpers.SendAsync(
+            client,
+            HttpMethod.Post,
+            "/api/auth/register",
+            body: new
+            {
+                username = "student@example.edu",
+                password = "Strong-Register-Password-85!",
+                fullName = "Email Squatter",
+                role = "Student",
+                email = "squatter@example.test"
+            });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task T6_SessionFixation_LoginReplacesAttackerChosenCookie()
     {
         using var factory = new TestApplicationFactory();
