@@ -33,9 +33,13 @@ internal sealed class TestApplicationFactory : WebApplicationFactory<Program>
     private readonly string _contentRoot;
     private readonly bool _ownsDatabase;
     private readonly FakeGoogleHttpClientFactory _googleHttpClientFactory = new();
+    private readonly IReadOnlyDictionary<string, string?> _extraConfiguration;
 
-    public TestApplicationFactory(string? databasePath = null)
+    public TestApplicationFactory(
+        string? databasePath = null,
+        IReadOnlyDictionary<string, string?>? extraConfiguration = null)
     {
+        _extraConfiguration = extraConfiguration ?? new Dictionary<string, string?>();
         _contentRoot = Path.Combine(Path.GetTempPath(), "LaboratoryBooking.Tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(_contentRoot, "Resources"));
         File.Copy(
@@ -78,6 +82,7 @@ internal sealed class TestApplicationFactory : WebApplicationFactory<Program>
                 ["GoogleOAuth:ClientId"] = "test-google-client-id",
                 ["GoogleOAuth:ClientSecret"] = "test-google-client-secret"
             });
+            configuration.AddInMemoryCollection(_extraConfiguration);
         });
 
         builder.ConfigureTestServices(services =>
@@ -131,26 +136,40 @@ internal sealed class FakeGoogleHttpClientFactory : IHttpClientFactory
 {
     public string? IdToken { get; set; }
 
-    public HttpClient CreateClient(string name)
-    {
-        var status = IdToken is null ? HttpStatusCode.BadRequest : HttpStatusCode.OK;
-        var body = IdToken is null
-            ? "{\"error\":\"test-token-endpoint\"}"
-            : JsonSerializer.Serialize(new { id_token = IdToken });
+    public HttpStatusCode BrevoStatus { get; set; } = HttpStatusCode.Created;
 
-        return new HttpClient(new StubHttpMessageHandler(status, body));
-    }
+    public List<RecordedRequest> Requests { get; } = [];
 
-    private sealed class StubHttpMessageHandler(HttpStatusCode status, string body) : HttpMessageHandler
+    public HttpClient CreateClient(string name) => new(new StubHttpMessageHandler(this));
+
+    public sealed record RecordedRequest(HttpMethod Method, Uri? Uri, string? ApiKey, string Body);
+
+    private sealed class StubHttpMessageHandler(FakeGoogleHttpClientFactory owner) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(
+        protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken)
         {
-            return Task.FromResult(new HttpResponseMessage(status)
+            var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
+            var apiKey = request.Headers.TryGetValues("api-key", out var values) ? values.FirstOrDefault() : null;
+            lock (owner.Requests)
             {
-                Content = new StringContent(body)
-            });
+                owner.Requests.Add(new RecordedRequest(request.Method, request.RequestUri, apiKey, body));
+            }
+
+            if (request.RequestUri?.Host == "api.brevo.com")
+            {
+                return new HttpResponseMessage(owner.BrevoStatus)
+                {
+                    Content = new StringContent("{\"messageId\":\"<test@brevo>\"}")
+                };
+            }
+
+            var status = owner.IdToken is null ? HttpStatusCode.BadRequest : HttpStatusCode.OK;
+            var responseBody = owner.IdToken is null
+                ? "{\"error\":\"test-token-endpoint\"}"
+                : JsonSerializer.Serialize(new { id_token = owner.IdToken });
+            return new HttpResponseMessage(status) { Content = new StringContent(responseBody) };
         }
     }
 }

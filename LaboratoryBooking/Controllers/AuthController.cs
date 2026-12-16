@@ -191,7 +191,7 @@ public sealed class AuthController : ControllerBase
         {
             message = verificationLink
                 ? "Ro‘yxatdan o‘tildi. Email manzilingizni tasdiqlash uchun xat yuborildi."
-                : "Ro‘yxatdan o‘tildi. Emailni tasdiqlash uchun SMTP sozlamalari talab qilinadi.",
+                : "Ro‘yxatdan o‘tildi, lekin tasdiqlash xatini hozir yuborib bo‘lmadi. Keyinroq qayta urinib ko‘ring.",
             user = new
             {
                 created!.Id,
@@ -466,9 +466,9 @@ public sealed class AuthController : ControllerBase
                     cancellationToken);
                 _audit.Record(HttpContext, user.Id, "password.reset.request", "email_sent");
             }
-            catch (SmtpException)
+            catch (EmailDeliveryException exception)
             {
-                _audit.Record(HttpContext, user.Id, "password.reset.request", "delivery_failed");
+                _audit.Record(HttpContext, user.Id, "password.reset.request", "delivery_failed", exception.AuditDetail);
             }
         }
 
@@ -569,9 +569,9 @@ public sealed class AuthController : ControllerBase
                 cancellationToken);
             return true;
         }
-        catch (SmtpException)
+        catch (EmailDeliveryException exception)
         {
-            _audit.Record(HttpContext, user.Id, "email.verify.send", "delivery_failed");
+            _audit.Record(HttpContext, user.Id, "email.verify.send", "delivery_failed", exception.AuditDetail);
             return false;
         }
     }

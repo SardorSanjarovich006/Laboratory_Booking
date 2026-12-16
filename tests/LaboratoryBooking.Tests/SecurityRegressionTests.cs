@@ -164,6 +164,40 @@ public sealed class SecurityRegressionTests
     }
 
     [Fact]
+    public async Task A10_PasswordReset_SendsEmailThroughBrevoApiWithoutRevealingAccount()
+    {
+        using var factory = new TestApplicationFactory(extraConfiguration: new Dictionary<string, string?>
+        {
+            ["Brevo:ApiKey"] = "test-brevo-api-key",
+            ["Smtp:From"] = "sender@example.test"
+        });
+        using var client = SecurityTestHelpers.CreateClient(factory);
+
+        using var known = await SecurityTestHelpers.SendAsync(
+            client,
+            HttpMethod.Post,
+            "/api/auth/password/reset-request",
+            body: new { email = "student@example.edu" });
+        using var unknown = await SecurityTestHelpers.SendAsync(
+            client,
+            HttpMethod.Post,
+            "/api/auth/password/reset-request",
+            body: new { email = "nobody@example.test" });
+
+        Assert.Equal(HttpStatusCode.OK, known.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, unknown.StatusCode);
+        Assert.Equal(await known.Content.ReadAsStringAsync(), await unknown.Content.ReadAsStringAsync());
+
+        var sent = Assert.Single(factory.GoogleHttpClientFactory.Requests, r => r.Uri?.Host == "api.brevo.com");
+        Assert.Equal(HttpMethod.Post, sent.Method);
+        Assert.Equal("test-brevo-api-key", sent.ApiKey);
+        using var payload = JsonDocument.Parse(sent.Body);
+        Assert.Equal("sender@example.test", payload.RootElement.GetProperty("sender").GetProperty("email").GetString());
+        Assert.Equal("student@example.edu", payload.RootElement.GetProperty("to")[0].GetProperty("email").GetString());
+        Assert.Contains("reset_token=", payload.RootElement.GetProperty("textContent").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task T5_BruteForce_TenWrongPasswordsTriggerRateLimit()
     {
         using var factory = new TestApplicationFactory();

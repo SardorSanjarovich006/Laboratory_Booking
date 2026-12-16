@@ -30,6 +30,7 @@ Seed hisoblari: `student`, `lab`, `head`. Parollarni birinchi ishga tushishdan o
 | `App__PublicBaseUrl` | Ilovaning ommaviy HTTPS manzili; OAuth callback va email havolalari uchun |
 | `Smtp__Host`, `Smtp__Port`, `Smtp__Username`, `Smtp__Password`, `Smtp__From`, `Smtp__EnableSsl` | Parol tiklash va email tasdiqlash xatlari |
 | `SEED__StudentPassword`, `SEED__LabAssistantPassword`, `SEED__DepartmentHeadPassword` | Birinchi seed’dagi loginlar uchun ixtiyoriy parollar |
+| `Brevo__ApiKey` | Ixtiyoriy. Berilsa xatlar SMTP o‘rniga Brevo HTTP API (443-port) orqali yuboriladi — tashqi SMTP bloklangan xostinglar uchun. Jo‘natuvchi: `Smtp__From` |
 | `App__DataProtectionKey` | AES-GCM TOTP secret himoyasi uchun Base64 formatidagi 32 bayt kalit |
 | `Database__Path` | Ixtiyoriy SQLite yo‘li; standart `LaboratoryBooking/laboratory-booking.db` |
 
